@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Porta: your door to every cloud</title>
+  <meta name="description" content="Porta is a modern, free network file browser for Windows, macOS and Linux. FTP, SFTP, WebDAV, SMB, S3, Google Drive, OneDrive, Dropbox, Nextcloud and more, with client-side encryption." />
+  <meta property="og:title" content="Porta: your door to every cloud" />
+  <meta property="og:description" content="A modern network file browser for Windows, macOS and Linux with client-side encryption." />
+  <meta property="og:image" content="assets/screenshot-dark.png" />
+  <meta name="theme-color" content="#0d1020" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top"><img src="assets/porta-256.png" alt="" width="28" height="28" /> Porta</a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#protocols">Protocols</a>
+        <a href="#security">Security</a>
+        <a href="#download">Download</a>
+      </nav>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/balthier82/porta" target="_blank" rel="noopener">
+        <svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="glow glow-a"></div>
+      <div class="glow glow-b"></div>
+      <div class="wrap hero-inner">
+        <img class="hero-icon" src="assets/porta-512.png" alt="Porta app icon" width="140" height="140" />
+        <h1>Your door to <span class="grad">every cloud</span></h1>
+        <p class="lead">Porta is a modern network file browser. Connect to servers, object storage and cloud drives from one fast, beautiful app, and encrypt files on your device before they leave it.</p>
+        <div class="cta">
+          <a id="primary-download" class="btn btn-primary" href="https://github.com/balthier82/porta/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+            <span id="primary-label">Download Porta</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/balthier82/porta" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
+        <p class="meta"><span id="version-label">Latest release</span> · Windows · macOS · Linux · <a href="https://github.com/balthier82/porta/releases">All releases</a></p>
+
+        <div class="shot">
+          <img class="shot-dark" src="assets/screenshot-dark.png" alt="Porta browsing a Google Drive with SFTP and S3 sessions open, dark theme" />
+          <img class="shot-light" src="assets/screenshot-light.png" alt="Porta browsing a Google Drive with SFTP and S3 sessions open, light theme" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section">
+      <div class="wrap">
+        <p class="eyebrow">Features</p>
+        <h2>Everything you need to move files, nothing in the way</h2>
+        <div class="grid">
+          <article class="card">
+            <div class="ico i1"><svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+            <h3>13 protocols, one app</h3>
+            <p>FTP, SFTP, WebDAV, SMB, S3, Azure, Google Drive, OneDrive, Dropbox, Nextcloud and more, all side by side in tabs.</p>
+          </article>
+          <article class="card">
+            <div class="ico i2"><svg viewBox="0 0 24 24"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <h3>Client-side encryption</h3>
+            <p>Optionally encrypt files with AES-256-GCM before upload. Your provider only ever stores unreadable data.</p>
+          </article>
+          <article class="card">
+            <div class="ico i3"><svg viewBox="0 0 24 24"><path d="M7 3v14 M3 7l4-4 4 4 M17 21V7 M21 17l-4 4-4-4"/></svg></div>
+            <h3>Fast transfers</h3>
+            <p>Parallel uploads and downloads with live progress, cancellation, folder support and drag &amp; drop.</p>
+          </article>
+          <article class="card">
+            <div class="ico i4"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M2 12h20 M12 2a15 15 0 0 1 0 20 M12 2a15 15 0 0 0 0 20"/></svg></div>
+            <h3>46 languages</h3>
+            <p>Every European language plus English, Korean, Japanese, Chinese, Hindi and Arabic with a right-to-left layout. You can add your own with a JSON file.</p>
+          </article>
+          <article class="card">
+            <div class="ico i5"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg></div>
+            <h3>Light, dark or system</h3>
+            <p>A polished interface with a custom title bar. By default it follows your system appearance.</p>
+          </article>
+          <article class="card">
+            <div class="ico i6"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H4Z M8 20h8 M12 16v4"/></svg></div>
+            <h3>Truly cross-platform</h3>
+            <p>Native packages for Windows, macOS (Apple Silicon and Intel) and Linux (Flatpak). No runtime to install.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Protocols -->
+    <section id="protocols" class="section alt">
+      <div class="wrap">
+        <p class="eyebrow">Protocols</p>
+        <h2>Connect to wherever your files live</h2>
+        <div class="proto-groups">
+          <div class="proto-group">
+            <h3>Servers</h3>
+            <ul class="chips">
+              <li><i style="--c:#4F8CFF"></i>FTP</li>
+              <li><i style="--c:#2E6BE6"></i>FTP-TLS (FTPS)</li>
+              <li><i style="--c:#16B39A"></i>SFTP</li>
+              <li><i style="--c:#F59E0B"></i>WebDAV</li>
+              <li><i style="--c:#8B5CF6"></i>SMB / CIFS</li>
+            </ul>
+          </div>
+          <div class="proto-group">
+            <h3>Object storage</h3>
+            <ul class="chips">
+              <li><i style="--c:#FF9900"></i>Amazon S3 &amp; compatible</li>
+              <li><i style="--c:#4285F4"></i>Google Cloud Storage</li>
+              <li><i style="--c:#0078D4"></i>Microsoft Azure Blob</li>
+            </ul>
+          </div>
+          <div class="proto-group">
+            <h3>Cloud drives</h3>
+            <ul class="chips">
+              <li><i style="--c:#0F9D58"></i>Google Drive</li>
+              <li><i style="--c:#0364B8"></i>Microsoft OneDrive</li>
+              <li><i style="--c:#0061FF"></i>Dropbox</li>
+              <li><i style="--c:#0082C9"></i>Nextcloud</li>
+              <li><i style="--c:#6B7AA6"></i>ownCloud</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security -->
+    <section id="security" class="section">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">Security</p>
+          <h2>Your keys, your data</h2>
+          <p class="body">Turn on client-side encryption for a connection and every file is encrypted on your device before it is uploaded. Only you hold the passphrase.</p>
+          <ul class="checks">
+            <li><b>AES-256-GCM</b> in 64 KiB authenticated segments. Tampering, reordering or truncation is detected.</li>
+            <li><b>PBKDF2-SHA256</b> key derivation with 600,000 iterations and a random salt for each file.</li>
+            <li>Saved passwords and tokens are <b>encrypted at rest</b> with a per-device key.</li>
+            <li>Cloud sign-in uses <b>OAuth 2.0 with PKCE</b> in your own browser. Porta never sees your cloud password.</li>
+          </ul>
+        </div>
+        <div class="shot small">
+          <img src="assets/screenshot-editor.png" alt="Editing an Amazon S3 connection with client-side encryption turned on" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Download -->
+    <section id="download" class="section alt">
+      <div class="wrap">
+        <p class="eyebrow">Download</p>
+        <h2>Get Porta for your platform</h2>
+        <p class="body center">Free downloads from <a href="https://github.com/balthier82/porta/releases/latest">GitHub Releases</a>. <span id="release-date"></span></p>
+        <div class="downloads">
+          <a class="dl" data-os="windows" data-asset="windows-x64-setup.exe" href="https://github.com/balthier82/porta/releases/latest">
+            <svg viewBox="0 0 24 24" class="os"><path d="M3 5.5 10 4.5v7H3Zm8-1.1L21 3v8.5H11ZM3 12.5h7v7l-7-1Zm8 0h10V21l-10-1.4Z"/></svg>
+            <strong>Windows</strong><span>Installer · x64</span><em class="size"></em>
+          </a>
+          <a class="dl" data-os="mac" data-asset="macos-arm64.dmg" href="https://github.com/balthier82/porta/releases/latest">
+            <svg viewBox="0 0 24 24" class="os"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9s-1.9-.9-3.2-.8c-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8 2.1-1.2 2.9-2.4c.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-3.9ZM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4Z"/></svg>
+            <strong>macOS</strong><span>Apple Silicon · DMG</span><em class="size"></em>
+          </a>
+          <a class="dl" data-os="mac" data-asset="macos-x64.dmg" href="https://github.com/balthier82/porta/releases/latest">
+            <svg viewBox="0 0 24 24" class="os"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9s-1.9-.9-3.2-.8c-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8 2.1-1.2 2.9-2.4c.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-3.9ZM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4Z"/></svg>
+            <strong>macOS</strong><span>Intel · DMG</span><em class="size"></em>
+          </a>
+          <a class="dl" data-os="linux" data-asset="linux-x86_64.flatpak" href="https://github.com/balthier82/porta/releases/latest">
+            <svg viewBox="0 0 24 24" class="os"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.7.4 2.6-.6 4.2-1.2 1.9-3 3.9-3 6.4 0 .8.3 1.4.9 1.8-.4.8-.3 1.9.9 2.3 1.4.5 3.1-.4 4.2-.4h2.4c1.1 0 2.8.9 4.2.4 1.2-.4 1.3-1.5.9-2.3.6-.4.9-1 .9-1.8 0-2.5-1.8-4.5-3-6.4-1-1.6-.6-2.5-.6-4.2C15.6 3.9 14.2 2 12 2Zm-1.6 4a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Zm3.2 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM12 8.6c.9 0 1.8.5 1.8.9 0 .5-.9 1.1-1.8 1.1s-1.8-.6-1.8-1.1c0-.4.9-.9 1.8-.9Z"/></svg>
+            <strong>Linux</strong><span>Flatpak · x86_64</span><em class="size"></em>
+          </a>
+        </div>
+        <div class="install-notes">
+          <p><b>Linux:</b> <code>flatpak install --user Porta-&lt;version&gt;-linux-x86_64.flatpak</code></p>
+          <p><b>macOS:</b> open the DMG and drag Porta into Applications. Porta is signed with an Apple Developer ID and notarized by Apple, so it opens like any other app.</p>
+          <p><b>Source code:</b> the <code>.tar.gz</code> and <code>.zip</code> archives are on every <a href="https://github.com/balthier82/porta/releases">release</a>, or clone the <a href="https://github.com/balthier82/porta">repository</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="brand"><img src="assets/porta-256.png" alt="" width="22" height="22" /> Porta</div>
+      <nav>
+        <a href="https://github.com/balthier82/porta">GitHub</a>
+        <a href="https://github.com/balthier82/porta/releases">Releases</a>
+        <a href="https://github.com/balthier82/porta/issues">Report an issue</a>
+      </nav>
+      <p>Built with Rust and Slint. Free software under the <a href="https://github.com/balthier82/porta/blob/main/LICENSE">GPL-3.0</a>. © 2026 Porta</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

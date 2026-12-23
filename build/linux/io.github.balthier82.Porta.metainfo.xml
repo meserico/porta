@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.balthier82.Porta</id>
+  <name>Porta</name>
+  <summary>Your door to every cloud</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>Porta is a modern network file browser supporting FTP, FTPS, SFTP, WebDAV, SMB, Amazon S3,
+    Google Cloud Storage, Azure Blob, Google Drive, OneDrive, Dropbox, Nextcloud and ownCloud,
+    with optional client-side AES-256-GCM encryption.</p>
+  </description>
+  <developer id="io.github.balthier82">
+    <name>Porta</name>
+  </developer>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/balthier82/porta/main/assets/screenshots/main.png</image>
+    </screenshot>
+  </screenshots>
+  <launchable type="desktop-id">io.github.balthier82.Porta.desktop</launchable>
+  <url type="homepage">https://github.com/balthier82/porta</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@VERSION@" date="@DATE@" />
+  </releases>
+</component>

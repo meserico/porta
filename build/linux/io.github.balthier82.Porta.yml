@@ -1,0 +1,32 @@
+# Flatpak manifest. The app is built by build/package.py and
+# copied in as a prebuilt directory (./porta-bin), so no network access is needed here.
+app-id: io.github.balthier82.Porta
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: porta
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --talk-name=org.freedesktop.portal.FileChooser
+modules:
+  - name: porta
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/porta /app/bin
+      - cp -r porta-bin/. /app/lib/porta/
+      - chmod +x /app/lib/porta/Porta
+      - ln -s /app/lib/porta/Porta /app/bin/porta
+      - install -Dm644 io.github.balthier82.Porta.desktop /app/share/applications/io.github.balthier82.Porta.desktop
+      - install -Dm644 io.github.balthier82.Porta.metainfo.xml /app/share/metainfo/io.github.balthier82.Porta.metainfo.xml
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 icons/porta-$s.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.balthier82.Porta.png; done
+      - install -Dm644 icons/porta.svg /app/share/icons/hicolor/scalable/apps/io.github.balthier82.Porta.svg
+    sources:
+      - type: dir
+        path: stage

@@ -1,0 +1,54 @@
+import { Ui, I18n, Icons, Icon, Label } from "theme.slint";
+import { ToolButton, TextButton, Scroller, ProgressBar } from "widgets.slint";
+
+export struct Transfer {
+    id: int,
+    name: string,
+    upload: bool,
+    progress: float,
+    state: string, // translation key
+    active: bool,
+    error: string,
+}
+
+export component Transfers inherits Rectangle {
+    in property <[Transfer]> items;
+    callback clear();
+    callback close();
+    callback cancel(int);
+    background: Ui.sidebar-bg;
+    Rectangle { y: 0; height: 1px; background: Ui.border; }
+    Label { x: Ui.at(root.width, 16px, self.width); y: 19px; width: 50%; height: 17px; font-size: 14px; font-weight: 600; text: I18n.tr("Transfers.Title", I18n.rev); }
+    TextButton { x: Ui.at-end(root.width, 46px, self.width); y: 11px; font-size: 12px; text: I18n.tr("Transfers.Clear", I18n.rev); clicked => { root.clear(); } }
+    ToolButton { x: Ui.at-end(root.width, 16px, self.width); y: 13px; glyph: Icons.close; icon-size: 12px; clicked => { root.close(); } }
+    if root.items.length == 0: Label { y: 100px; height: 17px; font-size: 14px; color: Ui.text2; horizontal-alignment: center; text: I18n.tr("Transfers.Empty", I18n.rev); }
+    list := Scroller {
+        y: 52px;
+        width: root.width - 16px;
+        x: Ui.at(root.width, 0px, self.width);
+        height: root.height - 62px;
+        content: root.items.length * 48px;
+        for t[i] in root.items: Rectangle {
+            x: Ui.at(list.width, 16px, self.width);
+            y: i * 48px + 4px;
+            width: list.width - 16px;
+            height: 40px;
+            Rectangle {
+                x: Ui.at(parent.width, 0px, self.width);
+                width: 30px;
+                height: 30px;
+                border-radius: 8px;
+                background: Ui.surface-alt;
+                Icon { size: 14px; glyph: t.upload ? Icons.upload : Icons.download; color: t.upload ? #a99fff : #5bd2f5; }
+            }
+            private property <length> bar: self.width - 42px - (t.active ? 122px : 92px);
+            private property <length> top: t.error == "" ? 8px : 0px;
+            Label { x: Ui.at(parent.width, 42px, self.width); y: parent.top; width: parent.bar - 40px; height: 15px; font-size: 12px; text: t.name; }
+            Label { x: Ui.at(parent.width, 42px + parent.bar - 40px, self.width); y: parent.top; width: 40px; height: 14px; font-size: 11px; color: Ui.text2; horizontal-alignment: Ui.end; text: round(t.progress) + "%"; }
+            ProgressBar { x: Ui.at(parent.width, 42px, self.width); y: parent.top + 20px; width: parent.bar; value: t.progress; }
+            if t.error != "": Label { x: Ui.at(parent.width, 42px, self.width); y: 29px; width: parent.bar; height: 13px; font-size: 10px; color: Ui.danger; text: t.error; }
+            Label { x: Ui.at(parent.width, 54px + parent.bar, self.width); y: 13px; width: 80px; height: 14px; font-size: 11px; color: Ui.text2; text: I18n.tr(t.state, I18n.rev); }
+            if t.active: ToolButton { x: Ui.at-end(parent.width, 0px, self.width); y: 5px; glyph: Icons.close; icon-size: 12px; tip: I18n.tr("Transfers.Cancel", I18n.rev); clicked => { root.cancel(t.id); } }
+        }
+    }
+}

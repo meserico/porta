@@ -1,0 +1,142 @@
+import { Ui, I18n, Icons, Icon, Label, AccentFill } from "theme.slint";
+import { ToolButton, Button, TextField, Scroller, MenuPopup } from "widgets.slint";
+
+export struct Connection {
+    id: string,
+    name: string,
+    subtitle: string,
+    badge: string,
+    accent: color,
+    encrypted: bool,
+    connected: bool,
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[Connection]> connections;
+    in property <bool> any; // whether any connection is saved, shown or not
+    in property <string> selected;
+    in-out property <string> search <=> search-box.text;
+    callback select(string);
+    callback connect(string);
+    callback edit(string);
+    callback new();
+    callback search-changed();
+    background: Ui.sidebar-bg;
+
+    private property <length> menu-x;
+    private property <length> menu-y;
+    menu := MenuPopup {
+        x: root.menu-x;
+        y: root.menu-y;
+        items: [I18n.tr("Menu.Connect", I18n.rev), I18n.tr("Editor.EditTitle", I18n.rev)];
+        chosen(n) => {
+            if (n == 0) { root.connect(root.selected); } else { root.edit(root.selected); }
+        }
+    }
+
+    Rectangle { x: Ui.at-end(root.width, 0px, 1px); width: 1px; background: Ui.border; }
+    Button {
+        x: Ui.at(root.width, 14px, self.width);
+        y: 16px;
+        width: 239px;
+        primary: true;
+        glyph: Icons.plus;
+        text: I18n.tr("Sidebar.NewConnection", I18n.rev);
+        clicked => { root.new(); }
+    }
+    search-box := TextField {
+        x: Ui.at(root.width, 14px, self.width);
+        y: 69px;
+        width: 239px;
+        lead: 34px;
+        placeholder: I18n.tr("Sidebar.Search", I18n.rev);
+        edited => { root.search-changed(); }
+        Icon { x: Ui.at(parent.width, 11px, self.width); y: 11px; size: 14px; glyph: Icons.search; color: Ui.muted; }
+    }
+    Label {
+        x: Ui.at(root.width, 18px, self.width);
+        y: 123px;
+        width: 235px;
+        height: 14px;
+        text: I18n.tr("Sidebar.Connections", I18n.rev);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Ui.muted;
+    }
+    if !root.any: Label {
+        x: Ui.at(root.width, 18px, self.width);
+        y: 149px;
+        width: 231px;
+        text: I18n.tr("Sidebar.Empty", I18n.rev);
+        font-size: 12px;
+        color: Ui.text2;
+        wrap: word-wrap;
+        overflow: clip;
+    }
+    list := Scroller {
+        x: Ui.at(root.width, 14px, self.width);
+        y: 145px;
+        width: 239px;
+        height: root.height - 159px;
+        content: root.connections.length * 54px;
+        for c[i] in root.connections: Rectangle {
+            y: i * 54px + 1px;
+            width: 239px;
+            height: 52px;
+            border-radius: 10px;
+            background: c.id == root.selected ? Ui.selected : touch.has-hover || pen.has-hover ? Ui.hover : transparent;
+            accessible-role: list-item;
+            accessible-label: c.name;
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.select(c.id); }
+                double-clicked => { root.connect(c.id); }
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                        root.select(c.id);
+                        root.menu-x = min(self.absolute-position.x - root.absolute-position.x + self.mouse-x, root.width - 60px);
+                        root.menu-y = self.absolute-position.y - root.absolute-position.y + self.mouse-y;
+                        menu.show();
+                    }
+                }
+            }
+            Rectangle {
+                x: Ui.at(parent.width, 10px, self.width);
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                background: c.accent;
+                Text { text: c.badge; color: white; font-size: 11px; font-weight: 700; }
+            }
+            private property <length> room: c.connected ? 135px : 146px;
+            name := Label {
+                x: Ui.at(parent.width, 56px, self.width);
+                y: 11px;
+                width: min(ceil(self.preferred-width / 1px) * 1px, parent.room - (c.encrypted ? 17px : 0px));
+                height: 16px;
+                text: c.name;
+                font-weight: 600;
+            }
+            if c.encrypted: Icon { x: Ui.at(parent.width, 62px + name.width, self.width); y: 13px; size: 11px; glyph: Icons.lock; color: Ui.success; }
+            Label {
+                x: Ui.at(parent.width, 56px, self.width);
+                y: 27px;
+                width: parent.room;
+                height: 14px;
+                text: c.subtitle;
+                font-size: 11px;
+                color: Ui.text2;
+            }
+            if c.connected: Rectangle { x: Ui.at(parent.width, 195px, self.width); width: 7px; height: 7px; border-radius: 3.5px; background: Ui.success; }
+            pen := ToolButton {
+                x: Ui.at(parent.width, 206px, self.width);
+                glyph: Icons.edit;
+                icon-size: 13px;
+                pad: 5px;
+                tip: I18n.tr("Editor.EditTitle", I18n.rev);
+                clicked => { root.edit(c.id); }
+            }
+        }
+    }
+}

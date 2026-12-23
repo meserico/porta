@@ -1,0 +1,21 @@
+[
+  {
+    "Id": "53744e41-76dd-49c0-ad52-06225bacf1a6",
+    "Name": "C\u00E0ff\u00E8",
+    "Protocol": "Sftp",
+    "Host": "example.com",
+    "Port": 2222,
+    "Username": "user",
+    "RootPath": "/data",
+    "Bucket": "",
+    "Region": "",
+    "Endpoint": "",
+    "Domain": "",
+    "KeyFile": "",
+    "ClientId": "",
+    "AcceptAnyCertificate": false,
+    "EncryptionEnabled": true,
+    "LastUsed": "2026-11-05T10:20:30+01:00",
+    "secrets": "jdtar82KyWDt1JsBsnTMhNHXZnIjyFFHxszTGeeXFeIllCSEDgRodpdTX2DYSxSw4\u002BnMG9v8VlD22NkETgnWuNwB3YaKczuvtgGpnmE64F6rG\u002Bfg/tgmhVXzfGUP\u002BneMFI\u002BMdllxeWVDY0/YgLvtvhJAJTK\u002B/z7b7t8\u002BHAfDZAt9rpGUu/\u002BoGA=="
+  }
+]

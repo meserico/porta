@@ -1,0 +1,13 @@
+target/
+artifacts/
+dist/
+.idea/
+.DS_Store
+__pycache__/
+.claude
+
+# tokenade — per-project cache / scaffold flag / dedup refs
+.tokenade/
+
+# tokenade — legacy per-project embedding model cache (now global)
+.fastembed_cache/

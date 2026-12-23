@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Porta
+GenericName=Network File Browser
+Comment=Browse FTP, SFTP, WebDAV, SMB, object storage and cloud drives
+Exec=porta
+Icon=io.github.balthier82.Porta
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+Keywords=ftp;sftp;webdav;smb;s3;cloud;dropbox;onedrive;nextcloud;
+StartupWMClass=Porta

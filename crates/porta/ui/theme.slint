@@ -1,0 +1,133 @@
+import "../assets/fonts/Inter-Regular.ttf";
+import "../assets/fonts/Inter-Medium.ttf";
+import "../assets/fonts/Inter-SemiBold.ttf";
+import "../assets/fonts/Inter-Bold.ttf";
+// Only the round dot of passwords, in the size of Inter's bullet.
+import "../assets/fonts/PortaDots-Regular.ttf";
+
+// Translations. `rev` changes with the language, so every text that reads it is updated live.
+export global I18n {
+    in property <int> rev;
+    pure callback tr(string, int) -> string;
+    tr(key, _) => { key }
+}
+
+// Colours and right-to-left helpers.
+export global Ui {
+    in property <bool> dark: true;
+    in property <bool> rtl;
+
+    out property <color> window-bg: dark ? #0d1020 : #f4f5fb;
+    out property <color> sidebar-bg: dark ? #111529 : #ebedf7;
+    out property <color> surface: dark ? #151a31 : #ffffff;
+    out property <color> surface-alt: dark ? #1b2140 : #f1f2fa;
+    out property <color> hover: dark ? #222a4d : #e4e7f6;
+    out property <color> selected: dark ? #2c2f6b : #dcddfb;
+    out property <color> border: dark ? #232a4a : #dde0ef;
+    out property <color> text: dark ? #eceefa : #151833;
+    out property <color> text2: dark ? #9aa3c7 : #555c80;
+    out property <color> muted: dark ? #6a729a : #8a90ae;
+    out property <color> overlay: dark ? #060814b3 : #1a1d338c;
+    out property <color> input-bg: dark ? #0f1328 : #f7f8fd;
+    out property <color> accent: #6d5df6;
+    out property <color> danger: #f0506e;
+    out property <color> success: #22c597;
+
+    // Colours of the standard controls: combo boxes, menus, switches, scroll bars.
+    out property <color> base: dark ? #ffffff : #000000;
+    out property <color> control-bg: dark ? #00000066 : #ffffff66;
+    out property <color> control-border: dark ? #ffffff99 : #00000099;
+    out property <color> glyph: dark ? #ffffffcc : #000000cc;
+    out property <color> focus-bg: dark ? #000000 : #ffffff;
+    out property <color> popup-bg: dark ? #2b2b2b : #f2f2f2;
+    out property <color> popup-border: dark ? #0000005c : #00000024;
+    out property <color> popup-hover: dark ? #ffffff19 : #00000019;
+    out property <color> popup-selected: accent.with-alpha(dark ? 0.6 : 0.4);
+    out property <color> placeholder: base.with-alpha(0.3);
+
+    out property <TextHorizontalAlignment> start: rtl ? right : left;
+    out property <TextHorizontalAlignment> end: rtl ? left : right;
+    out property <FlexboxLayoutDirection> row: rtl ? FlexboxLayoutDirection.row-reverse : FlexboxLayoutDirection.row;
+
+    // Position of an item `x` from the leading edge: the left one, or the right one in Arabic.
+    public pure function at(container: length, x: length, width: length) -> length {
+        rtl ? container - x - width : x
+    }
+    // Position of an item whose trailing edge is `x` from the trailing edge of its container.
+    public pure function at-end(container: length, x: length, width: length) -> length {
+        rtl ? x : container - x - width
+    }
+    // Angle of a gradient that runs from corner to corner.
+    public pure function diagonal(w: length, h: length) -> angle {
+        rtl ? 180deg + atan(w / max(h, 1px)) : 180deg - atan(w / max(h, 1px))
+    }
+}
+
+export component AccentFill inherits Rectangle {
+    background: @linear-gradient(Ui.diagonal(self.width, self.height), #7c3aed 0%, #4f46e5 55%, #0ea5e9 100%);
+}
+
+export component HeroFill inherits Rectangle {
+    background: @linear-gradient(Ui.diagonal(self.width, self.height), #7c3aed33 0%, #0ea5e922 100%);
+}
+
+export component Label inherits Text {
+    color: Ui.text;
+    font-size: 13px;
+    horizontal-alignment: Ui.start;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Outline icons on a 24x24 grid (Lucide style, MIT): the drawing, its top left corner and its size.
+export struct Glyph { d: string, x: float, y: float, s: float }
+export global Icons {
+    out property <Glyph> plus: { d: "M12 5v14 M5 12h14", x: 5, y: 5, s: 14 };
+    out property <Glyph> back: { d: "M19 12H5 M12 19l-7-7 7-7", x: 5, y: 5, s: 14 };
+    out property <Glyph> up: { d: "M12 19V5 M5 12l7-7 7 7", x: 5, y: 5, s: 14 };
+    out property <Glyph> refresh: { d: "M21 12a9 9 0 0 1-15.5 6.2 M3 12a9 9 0 0 1 15.5-6.2 M21 4v5h-5 M3 20v-5h5", x: 3, y: 3.025, s: 18 };
+    out property <Glyph> upload: { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12", x: 3, y: 3, s: 18 };
+    out property <Glyph> download: { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3", x: 3, y: 3, s: 18 };
+    out property <Glyph> folder-plus: { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z M12 10v6 M9 13h6", x: 2, y: 3, s: 20 };
+    out property <Glyph> edit: { d: "M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z", x: 3, y: 2.88, s: 18 };
+    out property <Glyph> trash: { d: "M3 6h18 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", x: 3, y: 2, s: 20 };
+    out property <Glyph> settings: { d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z", x: 1, y: 1, s: 22 };
+    out property <Glyph> folder: { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z", x: 2, y: 3, s: 20 };
+    out property <Glyph> file: { d: "M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5Z M14 2v6h6", x: 4, y: 2, s: 20 };
+    out property <Glyph> lock: { d: "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z M7 11V7a5 5 0 0 1 10 0v4", x: 3, y: 2, s: 20 };
+    out property <Glyph> search: { d: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z M21 21l-4.3-4.3", x: 3, y: 3, s: 18 };
+    out property <Glyph> close: { d: "M18 6L6 18 M6 6l12 12", x: 6, y: 6, s: 12 };
+    out property <Glyph> minimize: { d: "M5 12h14", x: 5, y: 5, s: 14 };
+    out property <Glyph> maximize: { d: "M5 5h14v14H5Z", x: 5, y: 5, s: 14 };
+    out property <Glyph> transfers: { d: "M7 3v14 M3 7l4-4 4 4 M17 21V7 M21 17l-4 4-4-4", x: 3, y: 3, s: 18 };
+    out property <Glyph> info: { d: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 16v-4 M12 8h.01", x: 2, y: 2, s: 20 };
+    out property <Glyph> chevron: { d: "M9 18l6-6-6-6", x: 9, y: 6, s: 12 };
+    out property <Glyph> arrow-down: { d: "M0 0L6 6L12 0", x: 0, y: 0, s: 12 };
+    out property <Glyph> arrow-up: { d: "M0 6L6 0L12 6", x: 0, y: 0, s: 12 };
+}
+
+export component Icon {
+    in property <Glyph> glyph;
+    in property <length> size: 16px;
+    in property <color> color: Ui.text2;
+    in property <color> fill: transparent;
+    in property <length> stroke: 1.8px;
+    width: root.size;
+    height: root.size;
+    Path {
+        // Slint keeps the stroke inside the box; here it extends half its width beyond the drawing.
+        width: root.size + root.stroke;
+        height: root.size + root.stroke;
+        viewbox-x: root.glyph.x;
+        viewbox-y: root.glyph.y;
+        viewbox-width: root.glyph.s;
+        viewbox-height: root.glyph.s;
+        commands: root.glyph.d;
+        stroke: root.color;
+        stroke-width: root.stroke;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: root.fill;
+        transform-scale-x: Ui.rtl ? -100% : 100%;
+    }
+}

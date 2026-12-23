@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164 314" width="164" height="314">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="0.55" stop-color="#4F46E5"/><stop offset="1" stop-color="#0EA5E9"/></linearGradient>
+  </defs>
+  <rect width="164" height="314" fill="url(#bg)"/>
+  <image href="ICON" x="22" y="60" width="120" height="120"/>
+  <text x="82" y="222" text-anchor="middle" font-family="Segoe UI, Arial" font-size="26" font-weight="700" fill="#FFFFFF">Porta</text>
+  <text x="82" y="244" text-anchor="middle" font-family="Segoe UI, Arial" font-size="10" fill="#E0E7FF">Network file browser</text>
+</svg>

@@ -1,0 +1,419 @@
+import { Palette } from "std-widgets.slint";
+import { Ui, I18n, Icons, Icon, Label, AccentFill, HeroFill } from "theme.slint";
+import { ToolButton, Button, ProgressBar, Card, Tip, Option } from "widgets.slint";
+import { Sidebar, Connection } from "sidebar.slint";
+import { Browser, Entry, Action } from "browser.slint";
+import { Transfers, Transfer } from "transfers.slint";
+import { PromptDialog, PromptData, AboutDialog, SettingsDialog, SettingsData, EditorDialog, EditorData, Fields, Labels } from "dialogs.slint";
+
+export { Ui, I18n, PromptData, SettingsData, EditorData, Fields, Labels, Connection, Entry, Action, Transfer, Option }
+
+export struct Tab { title: string, accent: color }
+export enum Overlay { none, prompt, about, settings, editor }
+
+component CaptionButton inherits Rectangle {
+    in property <bool> closes;
+    in property <int> kind;
+    callback clicked <=> touch.clicked;
+    width: 46px;
+    height: 44px;
+    background: !touch.has-hover ? transparent : root.closes ? #e81123 : Ui.hover;
+    touch := TouchArea {
+        changed has-hover => {
+            if (self.has-hover) { Tip.show(I18n.tr(root.kind == 0 ? "Window.Minimize" : root.kind == 1 ? "Window.Maximize" : "Window.Close", I18n.rev), self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); } else { Tip.text = ""; }
+        }
+    }
+    Icon {
+        size: root.kind == 1 ? 10px : 11px;
+        x: root.kind == 1 ? 18px : 17px;
+        y: 17px;
+        stroke: 1.2px;
+        glyph: root.kind == 0 ? Icons.minimize : root.kind == 1 ? Icons.maximize : Icons.close;
+        color: !touch.has-hover ? Ui.text2 : root.closes ? white : Ui.text;
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Porta";
+    icon: @image-url("../assets/porta-256.png");
+    preferred-width: 1240px;
+    preferred-height: 780px;
+    min-width: 880px + 2 * root.frame;
+    min-height: 560px + 2 * root.frame;
+    default-font-family: "Inter";
+    background: root.own-shadow ? transparent : Ui.window-bg;
+    no-frame: !root.mac;
+    resize-border-width: root.frame + 5px;
+
+    // On Linux Porta draws its own shadow, in a transparent margin around the window.
+    in property <bool> own-shadow;
+    in property <length> frame;
+
+    in property <bool> mac;
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+
+    in property <[Connection]> connections;
+    in property <bool> has-connections;
+    in property <string> selected-connection;
+    in-out property <string> search;
+    in property <[Tab]> tabs;
+    in property <int> current-tab;
+    in property <[Option]> protocols;
+
+    in property <[Entry]> entries;
+    in property <[string]> crumbs;
+    in property <bool> can-back;
+    in property <bool> can-up;
+    in property <bool> busy;
+    in property <bool> empty;
+    in property <bool> secure;
+    in property <bool> drag-over;
+    in property <string> error;
+    in property <string> items-label;
+    in-out property <string> filter;
+
+    in property <[Transfer]> transfers;
+    in property <int> active-transfers;
+    in-out property <bool> transfers-open;
+
+    in-out property <Overlay> overlay;
+    in property <string> version;
+    in property <bool> toast;
+    in property <string> toast-message;
+    in property <string> toast-action;
+
+    callback system-dark-changed();
+    changed system-dark => { root.system-dark-changed(); }
+    callback select-connection(string);
+    callback connect(string);
+    callback edit(string);
+    callback new-connection();
+    callback search-changed();
+    callback select-tab(int);
+    callback close-tab(int);
+    callback browse(Action);
+    callback crumb(int);
+    callback filter-changed();
+    callback row-click(int, bool, bool, bool);
+    callback row-open(int);
+    callback row-move(int, bool);
+    callback clear-transfers();
+    callback cancel-transfer(int);
+    callback show-settings();
+    callback dismiss();
+    callback toast-clicked();
+    callback toast-dismissed();
+    callback minimize();
+    callback maximize();
+    callback quit();
+
+    public function reveal(row: int) { browser.reveal(row); }
+    public function scroll-top() { browser.top(); }
+    public function focus-list() { browser.focus-list(); }
+
+    // For the screenshots of the test suite.
+    in-out property <int> shot;
+
+    forward-focus: keys;
+    // Dialogs without a text field of their own to focus still need the keyboard, e.g. for Escape.
+    changed overlay => {
+        if (root.overlay != Overlay.none && root.overlay != Overlay.prompt) { keys.focus(); }
+    }
+
+    if root.frame > 0: Rectangle {
+        x: root.frame;
+        y: root.frame;
+        width: root.width - 2 * root.frame;
+        height: root.height - 2 * root.frame;
+        border-radius: 12px;
+        background: Ui.window-bg;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+    }
+    shell := Rectangle {
+        x: root.frame;
+        y: root.frame;
+        width: root.width - 2 * root.frame;
+        height: root.height - 2 * root.frame;
+        background: Ui.window-bg;
+        border-radius: root.frame > 0 ? 12px : 0px;
+        clip: true;
+        keys := FocusScope {
+            capture-key-pressed(e) => {
+                if (e.text == Key.Escape && root.overlay != Overlay.none) { root.dismiss(); return accept; }
+                reject
+            }
+            key-pressed(e) => {
+                if (e.text == Key.Escape && root.overlay != Overlay.none) { root.dismiss(); return accept; }
+                reject
+            }
+
+            // Title bar
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: 44px;
+                background: Ui.sidebar-bg;
+                Rectangle { y: 43px; height: 1px; background: Ui.border; }
+                WindowMoveArea {
+                    TouchArea { double-clicked => { root.maximize(); } }
+                }
+                private property <length> lead: root.mac ? 76px : 0px;
+                Image { x: Ui.at(parent.width, parent.lead + 14px, self.width); y: 11px; width: 22px; height: 22px; source: @image-url("../assets/porta-256.png"); image-rendering: smooth; }
+                Label { x: Ui.at(parent.width, parent.lead + 46px, self.width); y: 13px; width: 41px; height: 19px; text: "Porta"; font-size: 15px; font-weight: 700; overflow: clip; }
+                strip := Rectangle {
+                    x: Ui.at(parent.width, parent.lead + 132px, self.width);
+                    y: 7px;
+                    width: tools.x-end - parent.lead - 140px;
+                    height: 30px;
+                    clip: true;
+                    FlexboxLayout {
+                        x: Ui.at(parent.width, 0px, self.width) + (Ui.rtl ? 1 : -1) * max(0px, self.width - parent.width) * (root.current-tab + 1 >= root.tabs.length ? 1 : 0);
+                        width: self.preferred-width;
+                        flex-direction: Ui.row;
+                        flex-wrap: no-wrap;
+                        spacing: 4px;
+                        for t[i] in root.tabs: Rectangle {
+                            width: caption.width + 60px;
+                            height: 30px;
+                            border-radius: 9px;
+                            background: i == root.current-tab ? Ui.surface-alt : tab-touch.has-hover || tab-close.has-hover ? Ui.hover : transparent;
+                            tab-touch := TouchArea {
+                                clicked => { root.select-tab(i); }
+                                pointer-event(e) => { if (e.kind == PointerEventKind.up && e.button == PointerEventButton.middle) { root.close-tab(i); } }
+                            }
+                            Rectangle { x: Ui.at(parent.width, 12px, self.width); width: 8px; height: 8px; border-radius: 4px; background: t.accent; }
+                            caption := Label {
+                                x: Ui.at(parent.width, 28px, self.width);
+                                y: 7px;
+                                width: min(ceil(self.preferred-width / 1px) * 1px, 180px);
+                                height: 16px;
+                                text: t.title;
+                                color: Ui.base;
+                            }
+                            tab-close := ToolButton { x: Ui.at-end(parent.width, 6px, self.width); y: 6px; glyph: Icons.close; icon-size: 10px; pad: 4px; clicked => { root.close-tab(i); } }
+                        }
+                    }
+                }
+                tools := Rectangle {
+                    property <length> trail: root.mac ? 8px : 146px;
+                    property <length> x-end: parent.width - self.trail - 106px;
+                    x: Ui.at-end(parent.width, self.trail, self.width);
+                    y: 5px;
+                    width: 106px;
+                    height: 34px;
+                    ToolButton {
+                        x: Ui.at(parent.width, 0px, self.width);
+                        glyph: Icons.transfers;
+                        tip: I18n.tr("Transfers.Title", I18n.rev);
+                        clicked => { root.transfers-open = !root.transfers-open; }
+                        if root.active-transfers > 0: AccentFill {
+                            x: Ui.at(parent.width, 35px - self.width, self.width);
+                            y: 1px;
+                            width: max(14px, count.preferred-width + 6px);
+                            height: 14px;
+                            border-radius: 7px;
+                            count := Text { text: root.active-transfers; font-size: 9px; color: white; }
+                        }
+                    }
+                    ToolButton { x: Ui.at(parent.width, 36px, self.width); glyph: Icons.settings; tip: I18n.tr("Menu.Settings", I18n.rev); clicked => { root.show-settings(); } }
+                    ToolButton { x: Ui.at(parent.width, 72px, self.width); glyph: Icons.info; tip: I18n.tr("Menu.About", I18n.rev); clicked => { root.overlay = Overlay.about; } }
+                }
+                if !root.mac: CaptionButton { x: Ui.at-end(parent.width, 92px, self.width); kind: 0; clicked => { root.minimize(); } }
+                if !root.mac: CaptionButton { x: Ui.at-end(parent.width, 46px, self.width); kind: 1; clicked => { root.maximize(); } }
+                if !root.mac: CaptionButton { x: Ui.at-end(parent.width, 0px, self.width); kind: 2; closes: true; clicked => { root.quit(); } }
+            }
+
+            Sidebar {
+                x: Ui.at(shell.width, 0px, self.width);
+                y: 44px;
+                width: 268px;
+                height: shell.height - 44px;
+                connections: root.connections;
+                any: root.has-connections;
+                selected: root.selected-connection;
+                search <=> root.search;
+                select(id) => { root.select-connection(id); }
+                connect(id) => { root.connect(id); }
+                edit(id) => { root.edit(id); }
+                new => { root.new-connection(); }
+                search-changed => { root.search-changed(); }
+            }
+
+            area := Rectangle {
+                x: Ui.at(shell.width, 268px, self.width);
+                y: 44px;
+                width: shell.width - 268px;
+                height: shell.height - 44px;
+                property <length> main-height: self.height - (root.transfers-open ? 240px : 0px);
+
+                if root.tabs.length == 0: Rectangle {
+                    y: 0;
+                    height: area.main-height;
+                    clip: true;
+                    HeroFill { opacity: 0.9; }
+                    VerticalLayout {
+                        width: 520px;
+                        height: self.preferred-height;
+                        spacing: 18px;
+                        Rectangle { height: 128px; Image { width: 128px; height: 128px; source: @image-url("../assets/porta-256.png"); image-rendering: smooth; } }
+                        Label { height: 34px; text: I18n.tr("Welcome.Title", I18n.rev); font-size: 28px; font-weight: 700; horizontal-alignment: center; }
+                        Label { text: I18n.tr("Welcome.Subtitle", I18n.rev); font-size: 14px; line-height-factor: 1.299; color: Ui.text2; wrap: word-wrap; overflow: clip; horizontal-alignment: center; }
+                        Rectangle { height: 47px; Button { y: 8px; primary: true; text: I18n.tr("Welcome.Start", I18n.rev); clicked => { root.new-connection(); } } }
+                        Rectangle {
+                            height: 18px + chips.preferred-height;
+                            chips := FlexboxLayout {
+                                x: 21px;
+                                y: 18px;
+                                width: 478px;
+                                flex-direction: Ui.row;
+                                cross-axis-line-alignment: start;
+                                for p in root.protocols: Rectangle {
+                                    width: chip.width + 44px;
+                                    height: 35px;
+                                    Rectangle {
+                                        x: 4px;
+                                        y: 4px;
+                                        width: parent.width - 8px;
+                                        height: 27px;
+                                        border-radius: 13.5px;
+                                        border-width: 1px;
+                                        border-color: Ui.border;
+                                        background: Ui.surface-alt;
+                                        Rectangle { x: Ui.at(parent.width, 11px, self.width); width: 8px; height: 8px; border-radius: 4px; background: p.dot; }
+                                        chip := Label { x: Ui.at(parent.width, 25px, self.width); y: 6px; width: ceil(self.preferred-width / 1px) * 1px; height: 15px; text: p.text; font-size: 12px; color: Ui.text2; overflow: clip; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                browser := Browser {
+                    visible: root.tabs.length > 0;
+                    y: 0;
+                    height: area.main-height;
+                    entries: root.entries;
+                    crumbs: root.crumbs;
+                    can-back: root.can-back;
+                    can-up: root.can-up;
+                    busy: root.busy;
+                    empty: root.empty;
+                    secure: root.secure;
+                    drag-over: root.drag-over;
+                    error: root.error;
+                    items-label: root.items-label;
+                    filter <=> root.filter;
+                    action(a) => { root.browse(a); }
+                    crumb(i) => { root.crumb(i); }
+                    filter-changed => { root.filter-changed(); }
+                    click(i, c, s, r) => { root.row-click(i, c, s, r); }
+                    open(i) => { root.row-open(i); }
+                    move(n, s) => { root.row-move(n, s); }
+                }
+                if root.transfers-open: Transfers {
+                    y: parent.height - 240px;
+                    height: 240px;
+                    items: root.transfers;
+                    clear => { root.clear-transfers(); }
+                    close => { root.transfers-open = false; }
+                    cancel(id) => { root.cancel-transfer(id); }
+                }
+            }
+
+            if root.toast: Card {
+                x: Ui.at-end(shell.width, 18px, self.width);
+                y: shell.height - self.height - 18px;
+                width: min(380px, toast-text.preferred-width + action.width + 109px);
+                height: max(toast-text.height, 29px) + 22px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000044;
+                TouchArea {}
+                Image { x: Ui.at(parent.width, 15px, self.width); width: 24px; height: 24px; source: @image-url("../assets/porta-256.png"); image-rendering: smooth; }
+                toast-text := Label { x: Ui.at(parent.width, 49px, self.width); width: parent.width - action.width - 105px; height: self.preferred-height; text: root.toast-message; wrap: word-wrap; overflow: clip; }
+                action := Button { x: Ui.at-end(parent.width, 37px, self.width); height: 29px; pad-x: 13px; primary: true; text: root.toast-action; clicked => { root.toast-clicked(); } }
+                ToolButton { x: Ui.at-end(parent.width, 11px, self.width); glyph: Icons.close; icon-size: 10px; pad: 5px; clicked => { root.toast-dismissed(); } }
+            }
+
+            if root.overlay != Overlay.none: Rectangle {
+                background: Ui.overlay;
+                TouchArea {
+                    clicked => { if (root.overlay == Overlay.about || root.overlay == Overlay.settings) { root.dismiss(); } }
+                    scroll-event => { accept }
+                }
+                Card {
+                    width: dialog.width + 2px;
+                    height: dialog.height + 2px;
+                    drop-shadow-offset-y: 24px;
+                    drop-shadow-blur: 64px;
+                    drop-shadow-color: #00000066;
+                    TouchArea {}
+                    dialog := Rectangle {
+                        width: root.overlay == Overlay.prompt ? 420px : root.overlay == Overlay.about ? 380px : root.overlay == Overlay.settings ? 480px : 640px;
+                        height: root.overlay == Overlay.prompt ? prompt-size : root.overlay == Overlay.about ? 350px : root.overlay == Overlay.settings ? settings-size : editor-size;
+                        private property <length> prompt-size;
+                        private property <length> settings-size;
+                        private property <length> editor-size;
+                        if root.overlay == Overlay.prompt: d1 := PromptDialog { init => { dialog.prompt-size = self.height; } changed height => { dialog.prompt-size = self.height; } }
+                        if root.overlay == Overlay.about: AboutDialog { version: root.version; close => { root.dismiss(); } }
+                        if root.overlay == Overlay.settings: SettingsDialog {
+                            shot: root.shot;
+                            close => { root.dismiss(); }
+                            init => { dialog.settings-size = self.height; }
+                            changed height => { dialog.settings-size = self.height; }
+                        }
+                        if root.overlay == Overlay.editor: EditorDialog {
+                            shot: root.shot;
+                            limit: shell.height - 82px;
+                            init => { dialog.editor-size = self.height; }
+                            changed height => { dialog.editor-size = self.height; }
+                        }
+                    }
+                }
+            }
+
+            // Tooltip
+            private property <bool> tip-shown;
+            Timer { interval: 400ms; running: Tip.text != "" && !parent.tip-shown; triggered => { parent.tip-shown = true; } }
+            private property <string> tip-text: Tip.text;
+            changed tip-text => { self.tip-shown = false; }
+            if self.tip-shown && Tip.text != "": Rectangle {
+                x: clamp(Tip.x - root.frame - self.width / 2, 4px, shell.width - self.width - 4px);
+                y: Tip.y - root.frame + 6px;
+                width: tip-label.preferred-width + 18px;
+                height: 29px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Ui.popup-border;
+                background: Ui.popup-bg;
+                tip-label := Text { text: Tip.text; font-size: 12px; color: Ui.base; }
+            }
+        }
+    }
+    if root.frame > 0: Rectangle {
+        x: root.frame;
+        y: root.frame;
+        width: root.width - 2 * root.frame;
+        height: root.height - 2 * root.frame;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Ui.dark ? #ffffff26 : #0000002e;
+    }
+}
+
+// Shown in place of the main window while an update is installed.
+export component UpdateWindow inherits Window {
+    in property <string> message;
+    title: "Porta";
+    icon: @image-url("../assets/porta-256.png");
+    width: 420px;
+    height: 122px;
+    no-frame: true;
+    always-on-top: true;
+    default-font-family: "Inter";
+    background: Ui.window-bg;
+    Image { x: Ui.at(parent.width, 28px, self.width); y: 26px; width: 48px; height: 48px; source: @image-url("../assets/porta-256.png"); image-rendering: smooth; }
+    Label { x: Ui.at(parent.width, 90px, self.width); y: 26px; width: 300px; height: 48px; text: root.message; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+    ProgressBar { x: 28px; y: 90px; width: parent.width - 56px; height: 6px; indeterminate: true; }
+}

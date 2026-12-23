@@ -1,0 +1,471 @@
+import { Ui, I18n, Icons, Icon, Glyph, Label, AccentFill } from "theme.slint";
+
+// Tooltip of the hovered control, drawn by the main window.
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    public function show(t: string, x: length, y: length) {
+        self.x = x;
+        self.y = y;
+        self.text = t;
+    }
+    public function hide(t: string) {
+        if (self.text == t) {
+            self.text = "";
+        }
+    }
+}
+
+component Touch inherits TouchArea {
+    in property <string> tip;
+    mouse-cursor: pointer;
+    changed has-hover => {
+        if (root.tip != "") {
+            if (self.has-hover) {
+                Tip.show(root.tip, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+            } else {
+                Tip.hide(root.tip);
+            }
+        }
+    }
+}
+
+// Flat button with only an icon.
+export component ToolButton inherits Rectangle {
+    in property <Glyph> glyph;
+    in property <length> icon-size: 16px;
+    in property <length> pad: 9px;
+    in property <bool> enabled: true;
+    in property <bool> danger;
+    in property <color> tint: Ui.text2;
+    in property <string> tip;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked <=> touch.clicked;
+    width: root.icon-size + 2 * root.pad;
+    height: self.width;
+    border-radius: 8px;
+    background: touch.has-hover ? Ui.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+    touch := Touch { enabled: root.enabled; tip: root.tip; }
+    Icon {
+        x: root.pad;
+        y: root.pad;
+        glyph: root.glyph;
+        size: root.icon-size;
+        color: root.danger ? Ui.danger : touch.has-hover ? Ui.text : root.tint;
+        opacity: root.enabled ? 1 : 0.14;
+    }
+}
+
+// Flat button with only a text.
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: 14px;
+    in property <length> pad-x: 9px;
+    in property <length> pad-y: 9px;
+    in property <bool> danger;
+    callback clicked <=> touch.clicked;
+    width: ceil(label.preferred-width / 1px) * 1px + 2 * root.pad-x;
+    height: label.height + 2 * root.pad-y;
+    border-radius: 8px;
+    background: touch.has-hover ? Ui.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { touch.clicked(); }
+    touch := Touch {}
+    label := Label {
+        height: round(root.font-size / 1px * 1.21) * 1px;
+        text: root.text;
+        font-size: root.font-size;
+        overflow: clip;
+        color: root.danger ? Ui.danger : touch.has-hover ? Ui.text : Ui.text2;
+        horizontal-alignment: center;
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <length> pad-x: root.primary ? 19px : 17px;
+    in property <Glyph> glyph;
+    callback clicked <=> touch.clicked;
+    width: ceil(label.preferred-width / 1px) * 1px + 2 * root.pad-x + (root.glyph.d == "" ? 0px : 24px);
+    height: 39px;
+    border-radius: 10px;
+    opacity: !root.enabled ? 0.4 : !root.primary ? 1 : touch.pressed ? 0.75 : touch.has-hover ? 0.9 : 1;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+    if root.primary: AccentFill { width: parent.width - 2px; height: parent.height - 2px; border-radius: 9px; }
+    if !root.primary: Rectangle { width: parent.width - 2px; height: parent.height - 2px; border-radius: 9px; background: touch.has-hover ? Ui.hover : Ui.surface-alt; }
+    touch := Touch { enabled: root.enabled; }
+    private property <length> content: label.width + (root.glyph.d == "" ? 0px : 24px);
+    private property <length> lead: (root.width - root.content) / 2;
+    if root.glyph.d != "": Icon {
+        x: Ui.at(root.width, root.lead, self.width);
+        glyph: root.glyph;
+        color: white;
+    }
+    label := Label {
+        x: Ui.at(root.width, root.lead + (root.glyph.d == "" ? 0px : 24px), self.width);
+        width: ceil(self.preferred-width / 1px) * 1px;
+        overflow: clip;
+        text: root.text;
+        font-size: 14px;
+        font-weight: root.primary ? 600 : 400;
+        color: root.primary ? white : Ui.text;
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> password;
+    // Look of the standard number box, used for the port.
+    in property <bool> plain;
+    in property <length> lead: 10px;
+    in property <length> trail: 10px;
+    in property <InputType> kind: InputType.text;
+    callback accepted <=> input.accepted;
+    callback edited <=> input.edited;
+    public function select-all() { input.select-all(); }
+    height: 36px;
+    border-radius: 8px;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Ui.accent : root.plain ? Ui.control-border : Ui.border;
+    background: input.has-focus ? Ui.focus-bg : root.plain ? Ui.control-bg : Ui.input-bg;
+    forward-focus: input;
+    area := Rectangle {
+        x: Ui.at(root.width, root.lead + 1px, self.width);
+        width: root.width - root.lead - root.trail - 2px;
+        height: 18px;
+        y: root.plain ? 7px : (root.height - self.height) / 2;
+        clip: true;
+        if input.text == "" && input.preedit-text == "": Label {
+            width: 100%;
+            height: 100%;
+            text: root.placeholder;
+            font-size: 14px;
+            color: Ui.placeholder;
+        }
+        input := TextInput {
+            property <length> view: area.width;
+            x: 0;
+            width: max(area.width, self.preferred-width);
+            height: 100%;
+            single-line: true;
+            color: Ui.base;
+            font-size: 14px;
+            font-family: root.password ? "Porta Dots" : "Inter";
+            input-type: root.password ? InputType.password : root.kind;
+            horizontal-alignment: Ui.start;
+            vertical-alignment: center;
+            selection-background-color: Ui.accent;
+            selection-foreground-color: white;
+            // Keeps the caret visible in a long text.
+            cursor-position-changed(pos) => {
+                if (pos.x + self.x > area.width - 1px) {
+                    self.x = area.width - pos.x - 1px;
+                } else if (pos.x + self.x < 0) {
+                    self.x = -pos.x;
+                }
+            }
+            changed text => {
+                if (self.preferred-width <= area.width) {
+                    self.x = 0;
+                }
+            }
+        }
+    }
+    @children
+}
+
+// Thin scroll indicator that widens when the pointer is on it.
+export component ScrollBar inherits Rectangle {
+    in property <length> content;
+    in property <length> view: self.height;
+    in-out property <length> offset; // content-y: zero or negative
+    width: 16px;
+    visible: root.content > root.view + 0.5px;
+    private property <length> track: root.height - 32px;
+    private property <length> thumb-height: max(24px, root.track * (root.view / max(root.content, 1px)));
+    private property <float> ratio: (root.track - root.thumb-height) / max(root.content - root.view, 1px);
+    if touch.has-hover || touch.pressed: Rectangle { background: Ui.dark ? #1f1f1fe6 : #e6e6e6e6; }
+    Rectangle {
+        property <bool> wide: touch.has-hover || touch.pressed;
+        x: Ui.rtl ? (self.wide ? 4px : 2px) : (self.wide ? 4px : 12px);
+        y: 16px - root.offset * root.ratio;
+        width: self.wide ? 8px : 2px;
+        height: root.thumb-height;
+        border-radius: self.wide ? 4px : 1px;
+        background: #858585;
+    }
+    touch := TouchArea {
+        property <length> grab;
+        enabled: root.visible;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { self.grab = root.offset; }
+        }
+        moved => {
+            root.offset = clamp(self.grab - (self.mouse-y - self.pressed-y) / root.ratio, root.view - root.content, 0px);
+        }
+    }
+}
+
+// Scrolling area for content of known height.
+export component Scroller inherits Rectangle {
+    in property <length> content;
+    out property <length> offset: flick.content-y;
+    public function reset() { flick.content-y = 0; }
+    public function to-end() { flick.content-y = min(0px, root.height - root.content); }
+    // Scrolls just enough to show the given range.
+    public function reveal(y: length, h: length) {
+        if (y + flick.content-y < 0) {
+            flick.content-y = -y;
+        } else if (y + h + flick.content-y > root.height) {
+            flick.content-y = root.height - y - h;
+        }
+    }
+    clip: true;
+    flick := Flickable {
+        interactive: false;
+        content-height: max(root.content, root.height);
+        content-width: root.width;
+        changed content-height => {
+            if (self.content-y < root.height - self.content-height) { self.content-y = root.height - self.content-height; }
+        }
+        @children
+    }
+    ScrollBar {
+        x: Ui.at-end(root.width, 0px, self.width);
+        height: 100%;
+        content: root.content;
+        offset <=> flick.content-y;
+    }
+}
+
+export struct Option { text: string, dot: color }
+
+export component ComboBox inherits Rectangle {
+    in property <[Option]> options;
+    in property <bool> dots;
+    in property <int> current;
+    in property <length> popup-limit: 400px;
+    callback selected(int);
+    public function open() { popup.show(); }
+    public function close() { popup.close(); }
+    height: 32px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Ui.control-border;
+    background: Ui.control-bg;
+    accessible-role: combobox;
+    accessible-value: root.options[root.current].text;
+    if root.dots: Rectangle {
+        x: Ui.at(root.width, 12px, self.width);
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: root.options[root.current].dot;
+    }
+    Label {
+        x: Ui.at(root.width, root.dots ? 30px : 12px, self.width);
+        y: 7px;
+        width: root.width - 44px;
+        height: 17px;
+        text: root.options[root.current].text;
+        font-size: 14px;
+        color: Ui.base;
+    }
+    Icon { x: Ui.at-end(root.width, 10px, self.width); y: 13px; size: 12px; glyph: Icons.arrow-down; color: Ui.glyph; stroke: 1px; }
+    TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height;
+        width: root.width;
+        height: min(root.options.length * 29px + 10px, root.popup-limit);
+        close-policy: close-on-click;
+        Rectangle {
+            background: Ui.popup-bg;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Ui.popup-border;
+            list := Scroller {
+                x: 1px;
+                y: 5px;
+                width: parent.width - 2px;
+                height: parent.height - 10px;
+                content: root.options.length * 29px;
+                init => { self.reveal(root.current * 29px, 29px); }
+                for option[i] in root.options: Rectangle {
+                    y: i * 29px;
+                    width: list.width;
+                    height: 29px;
+                    background: i == root.current ? Ui.popup-selected : item.has-hover ? Ui.popup-hover : transparent;
+                    if root.dots: Rectangle {
+                        x: Ui.at(parent.width, 11px, self.width);
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: option.dot;
+                    }
+                    Label {
+                        x: Ui.at(parent.width, root.dots ? 29px : 11px, self.width);
+                        width: parent.width - 40px;
+                        height: 28px;
+                        text: option.text;
+                        font-size: 14px;
+                        color: Ui.base;
+                    }
+                    item := TouchArea { clicked => { root.selected(i); } }
+                }
+            }
+        }
+    }
+}
+
+export component NumberBox inherits Rectangle {
+    in-out property <int> value;
+    in property <int> minimum: 1;
+    in property <int> maximum: 10;
+    callback changed-value(int);
+    function set(v: int) {
+        root.value = clamp(v, root.minimum, root.maximum);
+        field.text = root.value;
+        root.changed-value(root.value);
+    }
+    width: 140px;
+    height: 36px;
+    field := TextField {
+        plain: true;
+        kind: InputType.number;
+        trail: 72px;
+        text: root.value;
+        edited => { if (self.text.is-float() && self.text.to-float() >= root.minimum && self.text.to-float() <= root.maximum) { root.value = self.text.to-float(); root.changed-value(root.value); } }
+        accepted => { root.set(self.text.to-float()); }
+    }
+    for up[i] in [true, false]: Rectangle {
+        x: Ui.at(root.width, 71px + i * 34px, self.width);
+        y: 1px;
+        width: 34px;
+        height: 34px;
+        background: spin.has-hover ? Ui.popup-hover : transparent;
+        Rectangle { x: Ui.at(parent.width, 0px, 1px); width: 1px; background: Ui.control-border; }
+        Icon { y: 14px; size: 14px; glyph: up ? Icons.arrow-up : Icons.arrow-down; color: Ui.base; stroke: 1px; }
+        spin := TouchArea { clicked => { root.set(root.value + (up ? 1 : -1)); } }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled();
+    width: 40px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: root.checked ? 0px : 1px;
+    border-color: Ui.control-border;
+    background: root.checked ? Ui.accent : transparent;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    Rectangle {
+        x: Ui.at(root.width, root.checked ? 25px : 5px, self.width);
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: root.checked ? white : Ui.base;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.checked = !root.checked; root.toggled(); } }
+}
+
+export component CheckBox inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> text;
+    height: 32px;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    Rectangle {
+        x: Ui.at(root.width, 0px, self.width);
+        y: 6px;
+        width: 20px;
+        height: 20px;
+        border-radius: 8px;
+        border-width: root.checked ? 0px : 1px;
+        border-color: Ui.control-border;
+        background: root.checked ? Ui.accent : transparent;
+        if root.checked: Path {
+            width: 12px;
+            height: 9px;
+            viewbox-width: 12;
+            viewbox-height: 9;
+            commands: "M1 4.5L4.5 8L11 1";
+            stroke: white;
+            stroke-width: 1.2px;
+        }
+    }
+    Label { x: Ui.at(root.width, 28px, self.width); width: root.width - 28px; text: root.text; font-size: 14px; color: Ui.base; }
+    TouchArea { clicked => { root.checked = !root.checked; } }
+}
+
+export component ProgressBar inherits Rectangle {
+    in property <float> value; // 0 to 100
+    in property <bool> indeterminate;
+    height: 4px;
+    border-radius: 2px;
+    background: Ui.surface-alt;
+    clip: true;
+    AccentFill {
+        property <float> phase: mod(animation-tick(), 1.6s) / 1.6s;
+        width: root.indeterminate ? root.width * 0.4 : root.width * clamp(root.value / 100, 0, 1);
+        x: root.indeterminate ? -self.width + (root.width + self.width) * self.phase : Ui.at(root.width, 0px, self.width);
+        border-radius: 2px;
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Ui.surface;
+    border-width: 1px;
+    border-color: Ui.border;
+    border-radius: 14px;
+}
+
+// Entries of a context menu; an empty text is a separator.
+export component MenuPopup inherits PopupWindow {
+    in property <[string]> items;
+    callback chosen(int);
+    close-policy: close-on-click;
+    width: column.preferred-width + 2px;
+    height: column.preferred-height + 10px;
+    Rectangle {
+        background: Ui.popup-bg;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Ui.popup-border;
+        column := VerticalLayout {
+            x: 1px;
+            y: 5px;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            for item[i] in root.items: Rectangle {
+                height: item == "" ? 9px : 28px;
+                background: touch.has-hover && item != "" ? Ui.popup-hover : transparent;
+                if item == "": Rectangle { y: 4px; width: parent.width - 24px; height: 1px; background: Ui.dark ? #ffffff66 : #00000066; }
+                HorizontalLayout {
+                    padding-left: Ui.rtl ? 35px : 11px;
+                    padding-right: Ui.rtl ? 11px : 35px;
+                    Label { text: item; font-size: 14px; color: Ui.base; overflow: clip; }
+                }
+                touch := TouchArea { clicked => { if (item != "") { root.chosen(i); } } }
+            }
+        }
+    }
+}

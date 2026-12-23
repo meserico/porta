@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 490" width="680" height="490">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1440"/><stop offset="0.5" stop-color="#14183A"/><stop offset="1" stop-color="#0B2540"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="0.18" cy="0.1" r="0.6"><stop offset="0" stop-color="#7C3AED" stop-opacity="0.55"/><stop offset="1" stop-color="#7C3AED" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2" cx="0.95" cy="1" r="0.6"><stop offset="0" stop-color="#0EA5E9" stop-opacity="0.45"/><stop offset="1" stop-color="#0EA5E9" stop-opacity="0"/></radialGradient>
+    <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="404" y2="0"><stop offset="0" stop-color="#A78BFA"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+  </defs>
+  <rect width="680" height="490" fill="url(#bg)"/>
+  <rect width="680" height="490" fill="url(#g1)"/>
+  <rect width="680" height="490" fill="url(#g2)"/>
+  <g fill="#FFFFFF" opacity="0.06">
+    <circle cx="60" cy="360" r="2"/><circle cx="600" cy="60" r="2"/><circle cx="520" cy="380" r="1.5"/><circle cx="120" cy="80" r="1.5"/><circle cx="330" cy="40" r="1.5"/>
+  </g>
+  <g transform="translate(10 0)">
+    <rect x="105" y="287" width="110" height="24" rx="12" fill="#FFFFFF" opacity="0.88"/>
+    <rect x="440" y="287" width="120" height="24" rx="12" fill="#FFFFFF" opacity="0.88"/>
+    <rect x="515" y="129" width="90" height="22" rx="11" fill="#FFFFFF" opacity="0.88"/>
+    <text x="330" y="70" text-anchor="middle" font-family="Helvetica Neue, Arial" font-size="28" font-weight="700" fill="#FFFFFF">Porta</text>
+    <text x="330" y="96" text-anchor="middle" font-family="Helvetica Neue, Arial" font-size="13" fill="#B8BEE0">Drag Porta into Applications to install</text>
+    <path d="M262 225 H388" stroke="url(#arrow)" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+    <path d="M380 207 L404 225 L380 243" fill="none" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

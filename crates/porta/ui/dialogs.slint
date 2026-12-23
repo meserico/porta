@@ -1,0 +1,344 @@
+import { Ui, I18n, Icons, Icon, Label, HeroFill } from "theme.slint";
+import { ToolButton, TextButton, Button, TextField, ComboBox, NumberBox, Switch, CheckBox, Card, Scroller, Option } from "widgets.slint";
+
+component Caption inherits Label {
+    height: 15px;
+    font-size: 12px;
+    color: Ui.text2;
+}
+
+export global PromptData {
+    in property <string> title;
+    in property <string> message;
+    in-out property <string> text;
+    in property <bool> confirmation;
+    callback done(bool);
+}
+
+export component PromptDialog inherits Rectangle {
+    width: 420px;
+    height: layout.preferred-height;
+    layout := VerticalLayout {
+        padding: 26px;
+        spacing: 16px;
+        Label { height: 22px; text: PromptData.title; font-size: 18px; font-weight: 600; }
+        Label { text: PromptData.message; font-size: 14px; color: Ui.text2; wrap: word-wrap; overflow: clip; }
+        if !PromptData.confirmation: field := TextField {
+            text <=> PromptData.text;
+            init => { self.focus(); self.select-all(); }
+            accepted => { PromptData.done(true); }
+        }
+        Rectangle {
+            height: 45px;
+            ok := Button { x: Ui.at-end(parent.width, 0px, self.width); y: 6px; primary: true; text: I18n.tr("Dialog.OK", I18n.rev); clicked => { PromptData.done(true); } }
+            Button { x: Ui.at-end(parent.width, ok.width + 10px, self.width); y: 6px; text: I18n.tr("Dialog.Cancel", I18n.rev); clicked => { PromptData.done(false); } }
+        }
+    }
+    if PromptData.confirmation: FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Return) { PromptData.done(true); return accept; }
+            reject
+        }
+    }
+}
+
+export component AboutDialog inherits Rectangle {
+    in property <string> version;
+    callback close();
+    width: 380px;
+    height: 350px;
+    Image { y: 30px; width: 96px; height: 96px; source: @image-url("../assets/porta-256.png"); image-rendering: smooth; }
+    Label { y: 138px; height: 34px; text: "Porta"; font-size: 28px; font-weight: 700; horizontal-alignment: center; }
+    Label { y: 184px; height: 17px; text: root.version; font-size: 14px; color: Ui.text2; horizontal-alignment: center; }
+    Label { y: 213px; width: parent.width - 60px; height: 17px; text: I18n.tr("About.Description", I18n.rev); font-size: 14px; color: Ui.text2; horizontal-alignment: center; }
+    Label { y: 242px; width: parent.width - 60px; height: 17px; text: I18n.tr("App.Tagline", I18n.rev); font-size: 14px; font-italic: true; color: Ui.accent; horizontal-alignment: center; }
+    Button { y: 281px; primary: true; text: I18n.tr("Dialog.OK", I18n.rev); clicked => { root.close(); } }
+}
+
+export global SettingsData {
+    in property <[Option]> languages;
+    in-out property <int> language;
+    in-out property <int> theme;
+    in-out property <int> concurrency;
+    in property <string> update-status;
+    in property <bool> checking;
+    in property <string> folder;
+    callback set-language(int);
+    callback set-theme(int);
+    callback set-concurrency(int);
+    callback check-updates();
+    callback open-folder();
+}
+
+export component SettingsDialog inherits Rectangle {
+    callback close();
+    in property <int> shot;
+    changed shot => { if (self.shot == 1) { language-box.open(); } else if (self.shot == 2) { theme-box.open(); } else { language-box.close(); theme-box.close(); } }
+    width: 480px;
+    height: 378px + folder-box.height;
+    Label { x: Ui.at(root.width, 28px, self.width); y: 28px; width: 394px; height: 22px; text: I18n.tr("Settings.Title", I18n.rev); font-size: 18px; font-weight: 600; }
+    ToolButton { x: Ui.at-end(root.width, 28px, self.width); y: 28px; glyph: Icons.close; icon-size: 12px; clicked => { root.close(); } }
+    Caption { x: 28px; y: 76px; width: 424px; text: I18n.tr("Settings.Language", I18n.rev); }
+    language-box := ComboBox {
+        x: 28px;
+        y: 97px;
+        width: 424px;
+        popup-limit: 360px;
+        options: SettingsData.languages;
+        current: SettingsData.language;
+        selected(i) => { SettingsData.set-language(i); }
+    }
+    Caption { x: 28px; y: 147px; width: 424px; text: I18n.tr("Settings.Theme", I18n.rev); }
+    theme-box := ComboBox {
+        x: 28px;
+        y: 168px;
+        width: 424px;
+        options: [{ text: I18n.tr("Settings.ThemeSystem", I18n.rev) }, { text: I18n.tr("Settings.ThemeLight", I18n.rev) }, { text: I18n.tr("Settings.ThemeDark", I18n.rev) }];
+        current: SettingsData.theme;
+        selected(i) => { SettingsData.set-theme(i); }
+    }
+    Caption { x: 28px; y: 218px; width: 424px; text: I18n.tr("Settings.Concurrency", I18n.rev); }
+    NumberBox { x: Ui.at(root.width, 28px, self.width); y: 239px; value: SettingsData.concurrency; changed-value(v) => { SettingsData.set-concurrency(v); } }
+    Label {
+        x: Ui.at(root.width, 28px, self.width);
+        y: 293px;
+        width: 424px - check.width - 12px;
+        height: 39px;
+        font-size: 12px;
+        color: Ui.text2;
+        wrap: word-wrap;
+        text: SettingsData.update-status;
+    }
+    check := Button { x: Ui.at-end(root.width, 28px, self.width); y: 293px; text: I18n.tr("Update.Check", I18n.rev); enabled: !SettingsData.checking; clicked => { SettingsData.check-updates(); } }
+    folder-box := Rectangle {
+        x: 28px;
+        y: 350px;
+        width: 424px;
+        height: hint.height + path.height + 83px;
+        border-radius: 10px;
+        background: Ui.surface-alt;
+        hint := Label { x: 14px; y: 14px; width: 396px; height: self.preferred-height; font-size: 12px; color: Ui.text2; wrap: word-wrap; overflow: clip; text: I18n.tr("Settings.LanguagesFolder", I18n.rev); }
+        path := TextInput {
+            x: 14px;
+            y: hint.y + hint.height + 8px;
+            width: 396px;
+            height: self.preferred-height;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            text: SettingsData.folder;
+            font-size: 12px;
+            color: Ui.text;
+            selection-background-color: Ui.accent;
+        }
+        Button { x: Ui.at(parent.width, 14px, self.width); y: path.y + path.height + 8px; text: I18n.tr("Settings.OpenFolder", I18n.rev); clicked => { SettingsData.open-folder(); } }
+    }
+}
+
+export struct Fields {
+    host: bool,
+    port: bool,
+    username: bool,
+    password: bool,
+    root-path: bool,
+    bucket: bool,
+    region: bool,
+    endpoint: bool,
+    domain: bool,
+    key-file: bool,
+    client-id: bool,
+    client-secret: bool,
+    certificate: bool,
+}
+
+export struct Labels {
+    username: string,
+    password: string,
+    bucket: string,
+    endpoint: string,
+    key-file: string,
+    client-id: string,
+    client-secret: string,
+}
+
+export global EditorData {
+    in property <bool> is-new;
+    in property <[Option]> protocols;
+    in-out property <int> protocol;
+    in property <string> badge;
+    in property <Fields> show;
+    in property <Labels> labels; // translation keys
+    in-out property <string> name;
+    in-out property <string> host;
+    in-out property <string> port;
+    in-out property <string> username;
+    in-out property <string> password;
+    in-out property <string> root-path;
+    in-out property <string> bucket;
+    in-out property <string> region;
+    in-out property <string> endpoint;
+    in-out property <string> domain;
+    in-out property <string> key-file;
+    in-out property <string> client-id;
+    in-out property <string> client-secret;
+    in-out property <bool> accept-any;
+    in-out property <bool> encrypt;
+    in-out property <string> passphrase;
+    in-out property <string> confirm;
+    in property <string> error;
+    callback set-protocol(int);
+    callback browse-key();
+    callback save(bool); // and connect
+    callback cancel();
+    callback delete();
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text <=> field.text;
+    in property <string> placeholder;
+    in property <bool> password;
+    in property <bool> plain;
+    in property <InputType> kind: InputType.text;
+    in property <length> trail: 10px;
+    spacing: 6px;
+    Caption { text: root.label; }
+    field := TextField { placeholder: root.placeholder; password: root.password; plain: root.plain; kind: root.kind; trail: root.trail; @children }
+}
+
+export component EditorDialog inherits Rectangle {
+    in property <length> limit;
+    in property <int> shot;
+    changed shot => { if (self.shot == 1) { scroller.to-end(); } else if (self.shot == 2) { protocol-box.open(); } else { protocol-box.close(); } }
+    width: 640px;
+    height: min(min(form.preferred-height, 520px) + 156px, root.limit);
+    HeroFill {
+        y: 0;
+        height: 88px;
+        border-top-left-radius: 14px;
+        border-top-right-radius: 14px;
+        Rectangle {
+            x: Ui.at(parent.width, 26px, self.width);
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: EditorData.protocols[EditorData.protocol].dot;
+            Text { text: EditorData.badge; color: white; font-size: 14px; font-weight: 700; }
+        }
+        Label { x: Ui.at(parent.width, 84px, self.width); y: 26px; width: 530px; height: 22px; font-size: 18px; font-weight: 600; text: I18n.tr(EditorData.is-new ? "Editor.NewTitle" : "Editor.EditTitle", I18n.rev); }
+        Caption { x: Ui.at(parent.width, 84px, self.width); y: 48px; width: 530px; text: EditorData.protocols[EditorData.protocol].text; }
+    }
+    scroller := Scroller {
+        y: 88px;
+        height: root.height - 156px;
+        content: form.preferred-height;
+        form := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: 640px;
+            height: self.preferred-height;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 18px;
+            padding-bottom: 18px;
+            spacing: 14px;
+            Rectangle {
+                height: 57px;
+                Caption { x: Ui.at(parent.width, 0px, self.width); y: 0; width: 286px; text: I18n.tr("Editor.Protocol", I18n.rev); }
+                protocol-box := ComboBox {
+                    x: Ui.at(parent.width, 0px, self.width);
+                    y: 21px;
+                    width: 286px;
+                    dots: true;
+                    options: EditorData.protocols;
+                    current: EditorData.protocol;
+                    selected(i) => { EditorData.set-protocol(i); }
+                }
+                Field { x: Ui.at(parent.width, 302px, self.width); width: 286px; label: I18n.tr("Field.Name", I18n.rev); text <=> EditorData.name; }
+            }
+            if EditorData.show.client-id: Rectangle {
+                height: hint.preferred-height + 24px;
+                border-radius: 10px;
+                background: Ui.surface-alt;
+                hint := Label { x: 12px; y: 12px; width: 564px; height: self.preferred-height; font-size: 12px; color: Ui.text2; wrap: word-wrap; overflow: clip; text: I18n.tr("Editor.OAuthHint", I18n.rev); }
+            }
+            if EditorData.show.host: Rectangle {
+                height: 57px;
+                Field { x: Ui.at(parent.width, 0px, self.width); width: 452px; label: I18n.tr("Field.Host", I18n.rev); placeholder: "example.com"; text <=> EditorData.host; }
+                if EditorData.show.port: Field { x: Ui.at(parent.width, 468px, self.width); width: 120px; plain: true; kind: InputType.number; label: I18n.tr("Field.Port", I18n.rev); text <=> EditorData.port; }
+            }
+            if EditorData.show.endpoint: Field { label: I18n.tr(EditorData.labels.endpoint, I18n.rev); placeholder: "https://"; text <=> EditorData.endpoint; }
+            Rectangle {
+                height: EditorData.show.username || EditorData.show.password ? 57px : 0px;
+                if EditorData.show.username: Field { x: Ui.at(parent.width, 0px, self.width); width: 286px; label: I18n.tr(EditorData.labels.username, I18n.rev); text <=> EditorData.username; }
+                if EditorData.show.password: Field {
+                    property <bool> reveal;
+                    x: Ui.at(parent.width, 302px, self.width);
+                    width: 286px;
+                    trail: 38px;
+                    label: I18n.tr(EditorData.labels.password, I18n.rev);
+                    password: !self.reveal;
+                    text <=> EditorData.password;
+                    ToolButton { x: Ui.at-end(parent.width, 5px, self.width); y: 6px; glyph: Icons.search; icon-size: 12px; pad: 6px; tint: Ui.muted; clicked => { parent.reveal = !parent.reveal; } }
+                }
+            }
+            Rectangle {
+                height: EditorData.show.bucket || EditorData.show.region || EditorData.show.domain ? 57px : 0px;
+                if EditorData.show.bucket: Field { x: Ui.at(parent.width, 0px, self.width); width: 286px; label: I18n.tr(EditorData.labels.bucket, I18n.rev); text <=> EditorData.bucket; }
+                if EditorData.show.region: Field { x: Ui.at(parent.width, 302px, self.width); width: 286px; label: I18n.tr("Field.Region", I18n.rev); placeholder: "us-east-1"; text <=> EditorData.region; }
+                if EditorData.show.domain: Field { x: Ui.at(parent.width, 302px, self.width); width: 286px; label: I18n.tr("Field.Domain", I18n.rev); placeholder: "WORKGROUP"; text <=> EditorData.domain; }
+            }
+            if EditorData.show.key-file: Rectangle {
+                height: 60px;
+                Caption { y: 0; width: parent.width; text: I18n.tr(EditorData.labels.key-file, I18n.rev); }
+                TextField { x: Ui.at(parent.width, 0px, self.width); y: 21px; width: 580px - browse.width; height: 39px; text <=> EditorData.key-file; }
+                browse := Button { x: Ui.at-end(parent.width, 0px, self.width); y: 21px; text: I18n.tr("Editor.Browse", I18n.rev); clicked => { EditorData.browse-key(); } }
+            }
+            Rectangle {
+                height: EditorData.show.client-id ? 57px : 0px;
+                if EditorData.show.client-id: Field { x: Ui.at(parent.width, 0px, self.width); width: 286px; label: I18n.tr(EditorData.labels.client-id, I18n.rev); text <=> EditorData.client-id; }
+                if EditorData.show.client-secret: Field { x: Ui.at(parent.width, 302px, self.width); width: 286px; password: true; label: I18n.tr(EditorData.labels.client-secret, I18n.rev); text <=> EditorData.client-secret; }
+            }
+            if EditorData.show.root-path: Field { label: I18n.tr("Field.RootPath", I18n.rev); placeholder: "/"; text <=> EditorData.root-path; }
+            if EditorData.show.certificate: CheckBox { text: I18n.tr("Field.AcceptAnyCertificate", I18n.rev); checked <=> EditorData.accept-any; }
+            Rectangle {
+                height: 6px + box.height;
+                box := Rectangle {
+                    y: 6px;
+                    height: 78px + about.height + (EditorData.encrypt ? 81px + warning.height : 0px);
+                    border-radius: 14px;
+                    border-width: 1px;
+                    border-color: Ui.border;
+                    background: Ui.surface-alt;
+                    Rectangle {
+                        x: Ui.at(parent.width, 17px, self.width);
+                        y: 17px;
+                        width: 32px;
+                        height: 32px;
+                        border-radius: 9px;
+                        background: #22c59722;
+                        Icon { glyph: Icons.lock; color: Ui.success; }
+                    }
+                    Label { x: Ui.at(parent.width, 61px, self.width); y: 17px; width: 446px; height: 17px; font-size: 14px; font-weight: 600; text: I18n.tr("Encryption.Title", I18n.rev); }
+                    Label { x: Ui.at(parent.width, 61px, self.width); y: 34px; width: 446px; height: 14px; font-size: 11px; color: Ui.text2; text: I18n.tr("Encryption.Enable", I18n.rev); }
+                    Switch { x: Ui.at(parent.width, 519px, self.width); y: 23px; checked <=> EditorData.encrypt; }
+                    about := Label { x: 17px; y: 61px; width: 554px; height: self.preferred-height; font-size: 12px; color: Ui.text2; wrap: word-wrap; overflow: clip; text: I18n.tr("Encryption.Description", I18n.rev); }
+                    if EditorData.encrypt: Field { x: Ui.at(parent.width, 17px, self.width); y: about.y + about.height + 12px; width: 269px; password: true; label: I18n.tr("Encryption.Passphrase", I18n.rev); text <=> EditorData.passphrase; }
+                    if EditorData.encrypt: Field { x: Ui.at(parent.width, 302px, self.width); y: about.y + about.height + 12px; width: 269px; password: true; label: I18n.tr("Encryption.Confirm", I18n.rev); text <=> EditorData.confirm; }
+                    warning := Label { visible: EditorData.encrypt; x: 17px; y: about.y + about.height + 81px; width: 554px; height: self.preferred-height; font-size: 11px; color: #f5b544; wrap: word-wrap; overflow: clip; text: I18n.tr("Encryption.Warning", I18n.rev); }
+                }
+            }
+            if EditorData.error != "": Label { height: 17px; font-size: 14px; color: Ui.danger; text: EditorData.error; init => { scroller.to-end(); } }
+        }
+    }
+    Rectangle {
+        y: root.height - 68px;
+        height: 68px;
+        Rectangle { y: 0; height: 1px; background: Ui.border; }
+        if !EditorData.is-new: TextButton { x: Ui.at(parent.width, 26px, self.width); y: 17px; danger: true; text: I18n.tr("Editor.Delete", I18n.rev); clicked => { EditorData.delete(); } }
+        connect := Button { x: Ui.at-end(parent.width, 26px, self.width); y: 15px; primary: true; text: I18n.tr("Editor.SaveConnect", I18n.rev); clicked => { EditorData.save(true); } }
+        save := Button { x: Ui.at-end(parent.width, 36px + connect.width, self.width); y: 15px; text: I18n.tr("Editor.Save", I18n.rev); clicked => { EditorData.save(false); } }
+        Button { x: Ui.at-end(parent.width, 46px + connect.width + save.width, self.width); y: 15px; text: I18n.tr("Editor.Cancel", I18n.rev); clicked => { EditorData.cancel(); } }
+    }
+}

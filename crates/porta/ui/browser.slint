@@ -1,0 +1,284 @@
+import { Ui, I18n, Icons, Icon, Label } from "theme.slint";
+import { ToolButton, TextButton, TextField, Scroller, ProgressBar, Card, MenuPopup } from "widgets.slint";
+
+export struct Entry {
+    name: string,
+    size: string,
+    modified: string,
+    ext: string,
+    is-dir: bool,
+    encrypted: bool,
+    selected: bool,
+}
+
+export enum Action { back, up, refresh, upload, download, new-folder, rename, delete, select-all }
+
+component Header inherits Label {
+    y: 62px;
+    height: 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    color: Ui.muted;
+}
+
+export component Browser inherits Rectangle {
+    in property <[Entry]> entries;
+    in property <[string]> crumbs;
+    in property <bool> can-back;
+    in property <bool> can-up;
+    in property <bool> busy;
+    in property <bool> empty;
+    in property <bool> secure;
+    in property <bool> drag-over; // files from another application hover the window
+    in property <string> error;
+    in property <string> items-label;
+    in-out property <string> filter <=> filter-box.text;
+    callback action(Action);
+    callback crumb(int);
+    callback filter-changed();
+    callback click(int, bool, bool, bool); // row, control, shift, right button
+    callback open(int);
+    callback move(int, bool); // rows, extend the selection
+
+    // Moves to a row, e.g. after the keyboard changed the selection.
+    public function reveal(row: int) { list.reveal(row * 46px, 46px); }
+    public function top() { list.reset(); }
+    public function focus-list() { keys.focus(); }
+
+    background: Ui.window-bg;
+
+    for a[i] in [
+        { glyph: Icons.back, tip: "Toolbar.Back", action: Action.back },
+        { glyph: Icons.up, tip: "Toolbar.Up", action: Action.up },
+        { glyph: Icons.refresh, tip: "Toolbar.Refresh", action: Action.refresh },
+    ]: ToolButton {
+        x: Ui.at(root.width, 16px + i * 36px, self.width);
+        y: 13px;
+        glyph: a.glyph;
+        tip: I18n.tr(a.tip, I18n.rev);
+        enabled: i == 0 ? root.can-back : i == 1 ? root.can-up : true;
+        clicked => { root.action(a.action); }
+    }
+    Rectangle {
+        x: Ui.at(root.width, 132px, self.width);
+        y: 12px;
+        width: root.width - 516px;
+        height: 36px;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Ui.border;
+        background: Ui.surface;
+        crumbs := Rectangle {
+            x: 7px;
+            width: parent.width - 14px;
+            clip: true;
+            trail := FlexboxLayout {
+                // A long path shows its end.
+                x: Ui.rtl ? max(parent.width - self.width, 0px) : min(parent.width - self.width, 0px);
+                width: self.preferred-width;
+                flex-direction: Ui.row;
+                flex-wrap: no-wrap;
+                cross-axis-alignment: center;
+                for c[i] in root.crumbs: Rectangle {
+                    width: part.width + 10px;
+                    height: 24px;
+                    part := TextButton { x: Ui.at(parent.width, 0px, self.width); text: c; font-size: 13px; pad-x: 8px; pad-y: 4px; clicked => { root.crumb(i); } }
+                    Icon { x: Ui.at-end(parent.width, 0px, self.width); size: 10px; glyph: Icons.chevron; }
+                }
+            }
+        }
+    }
+    filter-box := TextField {
+        x: Ui.at-end(root.width, 204px, self.width);
+        y: 12px;
+        width: 170px;
+        placeholder: I18n.tr("Toolbar.Filter", I18n.rev);
+        edited => { root.filter-changed(); }
+    }
+    for a[i] in [
+        { glyph: Icons.upload, tip: "Toolbar.Upload", action: Action.upload },
+        { glyph: Icons.download, tip: "Toolbar.Download", action: Action.download },
+        { glyph: Icons.folder-plus, tip: "Toolbar.NewFolder", action: Action.new-folder },
+        { glyph: Icons.edit, tip: "Toolbar.Rename", action: Action.rename },
+        { glyph: Icons.trash, tip: "Toolbar.Delete", action: Action.delete },
+    ]: ToolButton {
+        x: Ui.at-end(root.width, 160px - i * 36px, self.width);
+        y: 13px;
+        glyph: a.glyph;
+        tip: I18n.tr(a.tip, I18n.rev);
+        danger: i == 4;
+        clicked => { root.action(a.action); }
+    }
+
+    Header { x: Ui.at(root.width, 34px, self.width); width: root.width - 354px; text: I18n.tr("Column.Name", I18n.rev); }
+    Header { x: Ui.at-end(root.width, 210.8px, self.width); width: 110px; horizontal-alignment: Ui.end; text: I18n.tr("Column.Size", I18n.rev); }
+    Header { x: Ui.at-end(root.width, 40.8px, self.width); width: 170px; horizontal-alignment: Ui.end; text: I18n.tr("Column.Modified", I18n.rev); }
+
+    card := Card {
+        x: 16px;
+        y: 80px;
+        width: root.width - 32px;
+        height: root.height - 114px;
+        keys := FocusScope {
+            key-pressed(e) => {
+                if (e.modifiers.control && e.text == "a") { root.action(Action.select-all); return accept; }
+                if (e.text == Key.UpArrow) { root.move(-1, e.modifiers.shift); return accept; }
+                if (e.text == Key.DownArrow) { root.move(1, e.modifiers.shift); return accept; }
+                if (e.text == Key.PageUp) { root.move(-floor(list.height / 46px), e.modifiers.shift); return accept; }
+                if (e.text == Key.PageDown) { root.move(floor(list.height / 46px), e.modifiers.shift); return accept; }
+                if (e.text == Key.Home) { root.move(-1000000, e.modifiers.shift); return accept; }
+                if (e.text == Key.End) { root.move(1000000, e.modifiers.shift); return accept; }
+                if (e.text == Key.Return) { root.open(-1); return accept; }
+                if (e.text == Key.Backspace && root.can-up) { root.action(Action.up); return accept; }
+                if (e.text == Key.Delete) { root.action(Action.delete); return accept; }
+                if (e.text == Key.F2) { root.action(Action.rename); return accept; }
+                if (e.text == Key.F5) { root.action(Action.refresh); return accept; }
+                reject
+            }
+        }
+        background-touch := TouchArea {
+            clicked => { keys.focus(); }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { card.menu-at(self.mouse-x, self.mouse-y); }
+            }
+        }
+        function menu-at(x: length, y: length) {
+            card.menu-x = min(x, card.width - 170px);
+            card.menu-y = max(0px, min(y, card.height - 190px));
+            menu.show();
+        }
+        property <length> menu-x;
+        property <length> menu-y;
+        menu := MenuPopup {
+            x: card.menu-x;
+            y: card.menu-y;
+            items: [
+                I18n.tr("Toolbar.Download", I18n.rev), I18n.tr("Toolbar.Rename", I18n.rev), I18n.tr("Toolbar.Delete", I18n.rev), "",
+                I18n.tr("Toolbar.NewFolder", I18n.rev), I18n.tr("Toolbar.Upload", I18n.rev), I18n.tr("Toolbar.Refresh", I18n.rev),
+            ];
+            chosen(i) => {
+                root.action(i == 0 ? Action.download : i == 1 ? Action.rename : i == 2 ? Action.delete : i == 4 ? Action.new-folder : i == 5 ? Action.upload : Action.refresh);
+            }
+        }
+        list := Scroller {
+            x: 1px;
+            y: 7px;
+            width: parent.width - 2px;
+            height: parent.height - 14px;
+            content: root.entries.length * 46px;
+            property <int> first: max(0, floor(-self.offset / 46px));
+            // Only the visible rows exist, so folders with thousands of files stay fast.
+            for n in max(0, min(root.entries.length - list.first, ceil(list.height / 46px) + 1)): Rectangle {
+                property <int> i: list.first + n;
+                property <Entry> e: root.entries[self.i];
+                x: 6px;
+                y: self.i * 46px + 1px;
+                width: list.width - 12px;
+                height: 44px;
+                border-radius: 8px;
+                background: e.selected ? Ui.selected : touch.has-hover ? Ui.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: e.name;
+                accessible-item-selected: e.selected;
+                touch := TouchArea {
+                    pointer-event(p) => {
+                        if (p.kind == PointerEventKind.down) {
+                            keys.focus();
+                            root.click(parent.i, p.modifiers.control || p.modifiers.meta, p.modifiers.shift, p.button == PointerEventButton.right);
+                            if (p.button == PointerEventButton.right) {
+                                card.menu-at(self.absolute-position.x - card.absolute-position.x + self.mouse-x, self.absolute-position.y - card.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                    double-clicked => { root.open(parent.i); }
+                }
+                Rectangle {
+                    x: Ui.at(parent.width, 12px, self.width);
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 8px;
+                    background: e.is-dir ? #6d5df633 : Ui.surface-alt;
+                    if e.is-dir: Icon { x: 7px; y: 7px; glyph: Icons.folder; color: #a99fff; fill: #6d5df633; }
+                    if !e.is-dir && e.ext == "": Icon { x: 7.5px; y: 7.5px; size: 15px; glyph: Icons.file; }
+                    if e.ext != "": Text { text: e.ext; font-size: 8px; font-weight: 700; color: Ui.text2; }
+                }
+                name := Label {
+                    x: Ui.at(parent.width, 54px, self.width);
+                    y: 14px;
+                    width: min(ceil(self.preferred-width / 1px) * 1px, parent.width - 346px - (e.encrypted ? 30px : 0px));
+                    height: 16px;
+                    text: e.name;
+                }
+                if e.encrypted: Rectangle {
+                    x: Ui.at(parent.width, 62px + name.width, self.width);
+                    width: 22px;
+                    height: 14px;
+                    border-radius: 6px;
+                    background: #22c59722;
+                    Icon { size: 10px; glyph: Icons.lock; color: Ui.success; }
+                }
+                Label { x: Ui.at-end(parent.width, 182px, self.width); y: 15px; width: 110px; height: 15px; font-size: 12px; color: Ui.text2; horizontal-alignment: Ui.end; text: e.size; }
+                Label { x: Ui.at-end(parent.width, 12px, self.width); y: 15px; width: 170px; height: 15px; font-size: 12px; color: Ui.text2; horizontal-alignment: Ui.end; text: e.modified; }
+            }
+        }
+        if root.empty && !root.busy && root.error == "": VerticalLayout {
+            width: 100%;
+            height: self.preferred-height;
+            spacing: 10px;
+            Rectangle { height: 44px; Icon { size: 44px; glyph: Icons.folder; color: Ui.muted; stroke: 1.2px; } }
+            Label { height: 22px; text: I18n.tr("Browser.Empty", I18n.rev); font-size: 18px; font-weight: 600; horizontal-alignment: center; }
+            Label { height: 17px; text: I18n.tr("Browser.DropHint", I18n.rev); font-size: 14px; color: Ui.text2; horizontal-alignment: center; }
+        }
+        if root.busy: Rectangle {
+            background: #00000022;
+            border-radius: 14px;
+            TouchArea {}
+            ProgressBar { y: (parent.height - 33px) / 2; width: 180px; indeterminate: true; }
+            Label { y: (parent.height - 33px) / 2 + 16px; height: 17px; text: I18n.tr("Status.Loading", I18n.rev); font-size: 14px; color: Ui.text2; horizontal-alignment: center; }
+        }
+        if root.error != "": Rectangle {
+            x: 17px;
+            y: parent.height - self.height - 17px;
+            width: parent.width - 34px;
+            height: max(message.height, retry.height) + 22px;
+            background: Ui.surface;
+            border-radius: 10px;
+            Rectangle { background: #f0506e33; border-radius: 10px; border-width: 1px; border-color: Ui.danger; }
+            message := TextInput {
+                x: Ui.at(parent.width, 15px, self.width);
+                width: parent.width - retry.width - 40px;
+                height: self.preferred-height;
+                text: root.error;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                font-size: 14px;
+                color: Ui.text;
+                horizontal-alignment: Ui.start;
+                selection-background-color: Ui.accent;
+            }
+            retry := TextButton { x: Ui.at-end(parent.width, 15px, self.width); text: I18n.tr("Toolbar.Refresh", I18n.rev); clicked => { root.action(Action.refresh); } }
+        }
+        if root.drag-over: Rectangle {
+            background: #6d5df622;
+            border-radius: 14px;
+            border-width: 2px;
+            border-color: Ui.accent;
+            Label { text: I18n.tr("Browser.DropHint", I18n.rev); font-size: 18px; font-weight: 600; horizontal-alignment: center; }
+        }
+    }
+
+    Label { x: Ui.at(root.width, 22px, self.width); y: root.height - 24px; width: root.width / 2; height: 14px; font-size: 11px; color: Ui.text2; text: root.items-label; }
+    if root.secure: secure-label := Label {
+        x: Ui.at-end(root.width, 22px, self.width);
+        y: root.height - 24px;
+        width: ceil(self.preferred-width / 1px) * 1px;
+        height: 14px;
+        font-size: 11px;
+        color: Ui.success;
+        overflow: clip;
+        text: I18n.tr("Encryption.Title", I18n.rev);
+        Icon { x: Ui.at(parent.width, -17px, self.width); y: 2px; size: 11px; glyph: Icons.lock; color: Ui.success; }
+    }
+}

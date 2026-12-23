@@ -1,0 +1,50 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Porta: a network file browser for servers, object storage and cloud drives.
+
+mod app;
+mod editor;
+mod installer;
+mod session;
+#[cfg(target_os = "linux")]
+mod shadow;
+mod settings;
+#[cfg(debug_assertions)]
+mod shots;
+
+slint::include_modules!();
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Several TLS stacks are linked in; all of them share this implementation.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    // Timers and sockets created on the interface thread belong to the runtime too.
+    let context = runtime.enter();
+    select_backend()?;
+    let result = app::run(runtime.handle().clone());
+    // Dropping the running transfers removes their partial files.
+    drop(context);
+    runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    result
+}
+
+fn select_backend() -> Result<(), slint::PlatformError> {
+    let mut selector = slint::BackendSelector::new().backend_name("winit".into());
+    if std::env::var_os("SLINT_BACKEND").is_none() {
+        selector = selector.renderer_name("skia".into());
+    }
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
+        use slint::winit_030::winit::{event_loop::EventLoop, platform::x11::EventLoopBuilderExtX11};
+        // Only the X11 backend of winit receives files dragged from other applications.
+        let mut builder = EventLoop::with_user_event();
+        builder.with_x11();
+        selector = selector.with_winit_event_loop_builder(builder);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+        // Native traffic lights on top of Porta's own title bar.
+        selector = selector.with_winit_window_attributes_hook(|a| a.with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true));
+    }
+    selector.select()
+}
