@@ -20,6 +20,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Timers and sockets created on the interface thread belong to the runtime too.
     let context = runtime.enter();
     select_backend()?;
+    #[cfg(target_os = "linux")]
+    slint::set_xdg_app_id("com.meserico.porta")?; // names the desktop file, for the icon in the dock
     let result = app::run(runtime.handle().clone());
     // Dropping the running transfers removes their partial files.
     drop(context);

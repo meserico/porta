@@ -1,26 +1,17 @@
-#!/usr/bin/env python3
-"""Builds Porta.app from a folder with its binary and wraps it in a styled drag-to-install DMG.
+"""Builds Porta.app and wraps it in a styled drag-to-install DMG, signed and notarized.
 
-Usage: make_dmg.py <publish-dir> --version X.Y.Z [--arch arm64|x64]
-Requires macOS (codesign, tiffutil). dmgbuild is installed automatically into a local venv.
+Runs on macOS (codesign, tiffutil). dmgbuild is installed automatically into a local venv.
 
-Signing: when the keychain holds a "Developer ID Application" certificate, every binary is signed
-with it (with several, PORTA_TEAM_ID picks one, or you are asked on the terminal and the choice is
-remembered in artifacts/signing-identity) and the DMG is notarized with the notarytool profile NOTARY_PROFILE (default: porta-notary) and stapled.
-All DMGs are submitted together and Apple's answers are awaited in parallel. Each submission
-is recorded in artifacts/notary/, so an interrupted run can be resumed without re-uploading:
-  make_dmg.py --notarize dist/Porta-X.Y.Z-macos-*.dmg
-Add --resubmit (before --notarize) to upload again even if a submission exists (e.g. one stuck "In Progress").
-Without that certificate the app is signed ad hoc and not notarized.
-Store the notary credentials once, with an app-specific password from account.apple.com:
+Signing uses the "Developer ID Application" certificate in the keychain. With several,
+PORTA_TEAM_ID picks one, or you are asked on the terminal and the choice is remembered in
+artifacts/signing-identity. Without one the app is signed ad hoc and not notarized.
+Notarization uses APPLE_ID and APPLE_PASSWORD (an app-specific password from account.apple.com),
+as the release workflow does, or a notarytool profile stored once in the keychain:
   xcrun notarytool store-credentials porta-notary --apple-id you@example.com --team-id <TEAM_ID>
-  PORTA_ADHOC=1       force an ad-hoc signature
-  PORTA_NOTARIZE=0    sign with the Developer ID but skip notarization
 """
 from __future__ import annotations
 
 import functools
-import hashlib
 import json
 import os
 import platform
@@ -28,16 +19,17 @@ import re
 import shutil
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common import APP_ID, ARTIFACTS, ASSETS, ROOT, Context, PackagingError, fresh_dir, log, render_template, run  # noqa: E402
+from common import APP_ID, ARTIFACTS, ASSETS, DIST, ON_CI, ROOT, PackagingError, cargo_build, fresh_dir, log, render_template, run
 
 HERE = Path(__file__).resolve().parent
 VENV = ARTIFACTS / ".venv-dmg"
+DMGBUILD = "dmgbuild==1.6.7"
+TARGETS = {"arm64": "aarch64-apple-darwin", "x64": "x86_64-apple-darwin"}
+MINIMUM_MACOS = "12.0"  # as in Info.plist
 SIGNING_CHOICE = ARTIFACTS / "signing-identity"  # identity picked on this Mac (artifacts/ is not versioned)
-MACHO_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xcf"}
 
 
 def developer_ids() -> list[str]:
@@ -52,13 +44,13 @@ def signing_identity() -> str:
     otherwise a single identity is used as is, and with several the user chooses one on the terminal.
     The choice is remembered in artifacts/, so another developer's certificate is never picked silently.
     """
-    if os.environ.get("PORTA_ADHOC") == "1":
-        return "-"
     ids = developer_ids()
     if team := os.environ.get("PORTA_TEAM_ID"):
         ids = [i for i in ids if i.endswith(f"({team})")]
         if not ids:
             raise PackagingError(f"no Developer ID Application certificate for team {team} in the keychain")
+    if not ids and ON_CI:
+        raise PackagingError("no Developer ID Application certificate in the keychain")
     if not ids:
         print("  ! no Developer ID Application certificate in the keychain: signing ad hoc", file=sys.stderr)
         return "-"
@@ -89,116 +81,35 @@ def signing_identity() -> str:
     return choice
 
 
-def notary_profile() -> str | None:
-    if os.environ.get("PORTA_NOTARIZE") == "0":
-        return None
-    profile = os.environ.get("NOTARY_PROFILE", "porta-notary")
-    check = subprocess.run(["xcrun", "notarytool", "history", "--keychain-profile", profile], capture_output=True, text=True)
-    if check.returncode != 0:
-        print(f"  ! notarytool profile '{profile}' not available: the DMG will not be notarized", file=sys.stderr)
-        return None
-    return profile
+def notary_credentials(identity: str) -> list[str] | None:
+    """Arguments that authenticate notarytool, or None when no credentials are set up."""
+    apple_id, password = os.environ.get("APPLE_ID"), os.environ.get("APPLE_PASSWORD")
+    if apple_id and password:
+        return ["--apple-id", apple_id, "--password", password, "--team-id", identity[-11:-1]]
+    if ON_CI:
+        raise PackagingError("APPLE_ID or APPLE_PASSWORD is empty")
+    profile = ["--keychain-profile", os.environ.get("NOTARY_PROFILE", "porta-notary")]
+    if subprocess.run(["xcrun", "notarytool", "history", *profile], capture_output=True).returncode == 0:
+        return profile
+    print("  ! no notarization credentials: the DMG will not be notarized", file=sys.stderr)
+    return None
 
 
-def is_macho(path: Path) -> bool:
+def notarize(dmg: Path, credentials: list[str]) -> None:
+    def notarytool(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["xcrun", "notarytool", *args, *credentials], capture_output=True, text=True)
+
+    log(f"Notarizing {dmg.name}")
+    result = notarytool("submit", str(dmg), "--wait", "--timeout", "45m", "--output-format", "json")
     try:
-        with path.open("rb") as f:
-            return f.read(4) in MACHO_MAGIC
-    except OSError:
-        return False
-
-
-def sign_app(app: Path, identity: str) -> None:
-    """Signs every file in Contents/MacOS, then the bundle (inside-out, as notarization requires).
-
-    codesign treats everything in Contents/MacOS as code, so any file next to the main binary
-    needs its own signature; Mach-O binaries also get the hardened runtime.
-    """
-    base = ["codesign", "--force", "-s", identity]
-    base += ["--timestamp=none"] if identity == "-" else ["--timestamp"]
-    files = sorted(p for p in (app / "Contents" / "MacOS").rglob("*")
-                   if p.is_file() and not p.is_symlink() and p.name != "Porta")
-    machos = [p for p in files if is_macho(p)]
-    others = [p for p in files if not is_macho(p)]
-    for binary in machos:
-        run([*base, "--options", "runtime", binary], quiet=True)
-    for i in range(0, len(others), 200):  # batches keep the command line short
-        run([*base, *others[i:i + 200]], quiet=True)
-    run([*base, "--options", "runtime", app], quiet=True)
-    run(["codesign", "--verify", "--deep", "--strict", app], quiet=True)
-
-
-NOTARY_DIR = ARTIFACTS / "notary"
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _record(dmg: Path) -> Path:
-    return NOTARY_DIR / f"{dmg.name}.json"
-
-
-def _notarytool(*args: str) -> dict:
-    result = subprocess.run(["xcrun", "notarytool", *args, "--output-format", "json"], capture_output=True, text=True)
-    try:
-        return json.loads(result.stdout)
+        answer = json.loads(result.stdout)
     except json.JSONDecodeError:
-        raise PackagingError(f"notarytool {args[0]} failed: {(result.stderr or result.stdout).strip()}")
-
-
-def submit(dmg: Path, profile: str, resubmit: bool = False) -> str:
-    """Uploads a DMG (unless this exact file was already submitted) and returns the submission id."""
-    sha = _sha256(dmg)
-    record = _record(dmg)
-    if record.exists() and not resubmit:
-        saved = json.loads(record.read_text())
-        if saved.get("sha256") == sha:
-            log(f"{dmg.name}: already submitted ({saved['id']}), resuming")
-            return saved["id"]
-    log(f"Submitting {dmg.name} to Apple")
-    info = _notarytool("submit", str(dmg), "--keychain-profile", profile)
-    if "id" not in info:
-        raise PackagingError(f"{dmg.name}: submission failed: {info.get('message', info)}")
-    NOTARY_DIR.mkdir(parents=True, exist_ok=True)
-    record.write_text(json.dumps({"id": info["id"], "sha256": sha, "dmg": dmg.name}, indent=2))
-    return info["id"]
-
-
-def wait_and_staple(dmg: Path, submission_id: str, profile: str) -> None:
-    info = _notarytool("wait", submission_id, "--keychain-profile", profile)
-    status = info.get("status")
-    if status != "Accepted":
-        detail = subprocess.run(["xcrun", "notarytool", "log", submission_id, "--keychain-profile", profile],
-                                capture_output=True, text=True).stdout
-        raise PackagingError(f"{dmg.name}: notarization {status or 'failed'}: {info.get('message', '')}\n{detail}".strip())
+        raise PackagingError(f"notarytool failed: {(result.stderr or result.stdout).strip()}") from None
+    if answer.get("status") != "Accepted":
+        details = notarytool("log", answer["id"]).stdout if "id" in answer else ""
+        raise PackagingError(f"{dmg.name}: notarization {answer.get('status', 'failed')}: {answer.get('message', '')}\n{details}".strip())
     run(["xcrun", "stapler", "staple", dmg], quiet=True)
     run(["xcrun", "stapler", "validate", dmg], quiet=True)
-    _record(dmg).unlink(missing_ok=True)
-    log(f"{dmg.name}: notarized and stapled")
-
-
-def notarize_all(dmgs: list[Path], resubmit: bool = False) -> None:
-    """Submits every DMG, then waits for all of Apple's answers in parallel and staples each ticket."""
-    profile = notary_profile()
-    if profile is None or not dmgs:
-        return
-    submissions = [(dmg, submit(dmg, profile, resubmit)) for dmg in dmgs]
-    log(f"Waiting for Apple to notarize {len(submissions)} DMG(s) in parallel")
-    with ThreadPoolExecutor(max_workers=len(submissions)) as pool:
-        futures = [pool.submit(wait_and_staple, dmg, sid, profile) for dmg, sid in submissions]
-        errors = [f.exception() for f in futures if f.exception()]
-    if errors:
-        raise PackagingError("\n".join(map(str, errors)))
-
-
-def is_developer_signed(dmg: Path) -> bool:
-    out = subprocess.run(["codesign", "-dvv", str(dmg)], capture_output=True, text=True).stderr
-    return "Authority=Developer ID Application" in out
 
 
 def ensure_dmgbuild() -> Path:
@@ -206,28 +117,32 @@ def ensure_dmgbuild() -> Path:
     if not exe.exists():
         log("Installing dmgbuild into a local virtual environment")
         run([sys.executable, "-m", "venv", VENV], quiet=True)
-        run([VENV / "bin" / "pip", "install", "--quiet", "--disable-pip-version-check", "dmgbuild"], quiet=True)
+        run([VENV / "bin" / "pip", "install", "--quiet", "--disable-pip-version-check", DMGBUILD], quiet=True)
     return exe
 
 
-def build(ctx: Context, arch: str = "arm64") -> Path:
+def build(version: str, arch: str, notarized: bool = True) -> list[Path]:
     if platform.system() != "Darwin":
-        raise PackagingError("the DMG can only be built on macOS")
+        raise PackagingError("the DMG is built on macOS, or by the release workflow")
+    identity = signing_identity()
+    credentials = notary_credentials(identity) if notarized and identity != "-" else None
+    program = cargo_build(TARGETS[arch], {"MACOSX_DEPLOYMENT_TARGET": MINIMUM_MACOS})
     work = fresh_dir(ARTIFACTS / f"dmg-{arch}")
     app = work / "Porta.app"
-    dmg = ctx.dist / f"Porta-{ctx.version}-macos-{arch}.dmg"
+    dmg = DIST / f"Porta-{version}-macos-{arch}.dmg"
 
-    # Bundle layout
-    shutil.copytree(ctx.publish_dir, app / "Contents" / "MacOS", symlinks=True)
-    (app / "Contents" / "Resources").mkdir(parents=True)
-    shutil.copy2(ASSETS / "icon" / "porta.icns", app / "Contents" / "Resources" / "Porta.icns")
-    render_template(HERE / "Info.plist", app / "Contents" / "Info.plist", {"VERSION": ctx.version, "APP_ID": APP_ID})
-    os.chmod(app / "Contents" / "MacOS" / "Porta", 0o755)
+    contents = app / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    (contents / "Resources").mkdir()
+    shutil.copy2(program, contents / "MacOS" / "Porta")
+    shutil.copy2(ASSETS / "icon" / "porta.icns", contents / "Resources" / "Porta.icns")
+    render_template(HERE / "Info.plist", contents / "Info.plist", {"VERSION": version, "APP_ID": APP_ID})
 
     # Hardened-runtime signature (a signature is required on Apple Silicon).
-    identity = signing_identity()
     log(f"Signing Porta.app ({'ad hoc' if identity == '-' else identity})")
-    sign_app(app, identity)
+    timestamp = "--timestamp=none" if identity == "-" else "--timestamp"
+    run(["codesign", "--force", "-s", identity, timestamp, "--options", "runtime", app], quiet=True)
+    run(["codesign", "--verify", "--deep", "--strict", app], quiet=True)
 
     # Retina-aware background (TIFF with 1x + 2x representations)
     background = work / "background.tiff"
@@ -239,41 +154,22 @@ def build(ctx: Context, arch: str = "arm64") -> Path:
     shutil.copyfile(ROOT / "LICENSE", license_file)
 
     # dmgbuild writes the Finder layout (.DS_Store) directly, so no Finder automation is needed.
-    dmg.unlink(missing_ok=True)
-    run([ensure_dmgbuild(), "-s", HERE / "dmg-settings.py",
-         "-D", f"app={app}", "-D", f"background={background}", "-D", f"license_file={license_file}", "-D", f"volume_icon={ASSETS / 'icon' / 'porta.icns'}",
-         f"Porta {ctx.version}", dmg], quiet=True)
+    tool = ensure_dmgbuild()
+    for attempt in range(3):
+        dmg.unlink(missing_ok=True)
+        try:
+            run([tool, "-s", HERE / "dmg-settings.py", "-D", f"app={app}", "-D", f"background={background}",
+                 "-D", f"license_file={license_file}", "-D", f"volume_icon={ASSETS / 'icon' / 'porta.icns'}",
+                 f"Porta {version}", dmg], quiet=True)
+            break
+        except PackagingError as e:  # hdiutil fails now and then on busy machines
+            if attempt == 2:
+                raise
+            log(f"dmgbuild failed, trying again: {e}")
+            time.sleep(10)
 
     if identity != "-":
-        # Notarization happens afterwards in notarize_all(), for every architecture at once.
         run(["codesign", "--force", "--timestamp", "-s", identity, dmg], quiet=True)
-    print(f"  → {dmg}")
-    return dmg
-
-
-if __name__ == "__main__":
-    import argparse
-    from common import DIST
-    parser = argparse.ArgumentParser(description="Build (and notarize) the Porta macOS DMG.")
-    parser.add_argument("publish_dir", type=Path, nargs="?")
-    parser.add_argument("--version")
-    parser.add_argument("--arch", choices=("arm64", "x64"), default="arm64")
-    parser.add_argument("--notarize", nargs="+", type=Path, metavar="DMG",
-                        help="only notarize and staple existing DMGs (resumes earlier submissions)")
-    parser.add_argument("--resubmit", action="store_true",
-                        help="with --notarize: upload again, ignoring earlier submissions of the same file")
-    args = parser.parse_args()
-    try:
-        if args.notarize:
-            notarize_all([p.resolve() for p in args.notarize], args.resubmit)
-            sys.exit(0)
-        if not args.publish_dir or not args.version:
-            parser.error("publish_dir and --version are required to build a DMG")
-        if not args.publish_dir.is_dir():
-            sys.exit(f"error: publish folder not found: {args.publish_dir}")
-        DIST.mkdir(exist_ok=True)
-        dmg = build(Context(args.version, args.publish_dir.resolve()), args.arch)
-        if is_developer_signed(dmg):
-            notarize_all([dmg])
-    except PackagingError as exc:
-        sys.exit(f"error: {exc}")
+    if credentials:
+        notarize(dmg, credentials)
+    return [dmg]

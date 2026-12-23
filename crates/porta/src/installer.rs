@@ -1,15 +1,15 @@
 //! Installs a downloaded update. After a success the new version has been started (or its installer
 //! has), and Porta must exit right away.
-use porta_core::update::Pending;
-#[cfg(any(target_os = "macos", windows))]
-use porta_core::update::Updater;
+use porta_core::update::{Pending, Updater};
 
 /// Whether this copy of Porta can replace itself; otherwise updates are only announced.
 pub fn can_install() -> bool {
     #[cfg(target_os = "macos")]
     return macos::bundle().is_some_and(|b| macos::team_id(&b).is_some());
-    #[cfg(not(target_os = "macos"))]
-    cfg!(windows)
+    #[cfg(target_os = "linux")]
+    return appimage::path().is_some_and(|p| appimage::is_replaceable(&p));
+    #[cfg(windows)]
+    true
 }
 
 #[cfg(target_os = "macos")]
@@ -103,7 +103,68 @@ pub fn install(update: &Pending, updater: &Updater) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn install(_: &Pending, _: &porta_core::update::Updater) -> Result<(), String> {
-    Err("not supported on this system".into())
+#[cfg(target_os = "linux")]
+pub fn install(update: &Pending, updater: &Updater) -> Result<(), String> {
+    let image = appimage::path().ok_or("Porta is not running from an AppImage")?;
+    appimage::replace(&image, &update.package).map_err(|e| e.to_string())?;
+    updater.clear();
+    let mut new = std::process::Command::new(&image);
+    // Set by the running AppImage for itself.
+    for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+        new.env_remove(name);
+    }
+    new.spawn().map(drop).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "linux")]
+mod appimage {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    /// The AppImage this program runs from; None for a build or a package of a distribution.
+    pub fn path() -> Option<PathBuf> {
+        let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
+        // The variable is inherited by programs that an AppImage starts: check that it is about Porta.
+        let mounted = std::env::current_exe().ok()?.starts_with(std::env::var_os("APPDIR")?);
+        (mounted && image.is_file()).then_some(image)
+    }
+
+    fn staged(image: &Path) -> PathBuf {
+        image.with_file_name(".Porta-update.AppImage")
+    }
+
+    /// Whether the folder of the image is writable.
+    pub fn is_replaceable(image: &Path) -> bool {
+        let probe = staged(image);
+        std::fs::File::create(&probe).is_ok() && std::fs::remove_file(&probe).is_ok()
+    }
+
+    /// Puts the new image in place of the old one in a single step. The running program keeps the
+    /// old file open.
+    pub fn replace(image: &Path, package: &Path) -> std::io::Result<()> {
+        let new = staged(image);
+        let result = std::fs::copy(package, &new)
+            .and_then(|_| std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)))
+            .and_then(|_| std::fs::rename(&new, image));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&new);
+        }
+        result
+    }
+
+    #[test]
+    fn replaces_the_image() {
+        let dir = std::env::temp_dir().join(format!("porta-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir(&dir).unwrap();
+        let (image, package) = (dir.join("Porta.AppImage"), dir.join("new"));
+        std::fs::write(&image, "old").unwrap();
+        std::fs::write(&package, "new").unwrap();
+        assert!(is_replaceable(&image));
+        replace(&image, &package).unwrap();
+        assert_eq!(std::fs::read(&image).unwrap(), b"new");
+        assert_eq!(std::fs::metadata(&image).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(replace(&image, &dir.join("missing")).is_err() && image.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

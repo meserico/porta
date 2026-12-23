@@ -2,7 +2,7 @@
 // and highlights the visitor's platform. Without the API (offline, rate limit,
 // private repo) every button keeps pointing at the releases page.
 (() => {
-  const REPO = "balthier82/porta";
+  const REPO = "meserico/porta";
 
   const platform = (() => {
     const ua = navigator.userAgent;

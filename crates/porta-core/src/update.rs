@@ -1,6 +1,6 @@
 //! Keeps Porta up to date from GitHub releases: finds the latest one, downloads the package of this
-//! platform in the background, verifies it against SHA256SUMS and records it as pending. The app
-//! installs it on restart. A Flatpak cannot replace itself, so there the update is only announced.
+//! platform in the background, verifies it against the signed SHA256SUMS and records it as pending. The
+//! app installs it on restart. A copy that cannot replace itself only announces the new version.
 use crate::{Error, Result, paths};
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
-pub const REPOSITORY: &str = "balthier82/porta";
+pub const REPOSITORY: &str = "meserico/porta";
+/// The minisign key that signs the checksums of every release.
+const UPDATE_KEY: &str = include_str!("../update.pub");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -86,9 +88,19 @@ fn asset_name(version: &str) -> Option<String> {
         Some(format!("Porta-{version}-macos-{arch}.dmg"))
     } else if cfg!(windows) {
         Some(format!("Porta-{version}-windows-x64-setup.exe"))
+    } else if cfg!(target_os = "linux") {
+        Some(format!("Porta-{version}-linux-{}.AppImage", std::env::consts::ARCH))
     } else {
         None
     }
+}
+
+/// Checks the signature (.minisig text) of a file with a public key (.pub text).
+fn verify_signature(key: &str, data: &[u8], signature: &str) -> Result<()> {
+    let invalid = |e: minisign_verify::Error| Error::msg(format!("SHA256SUMS: invalid signature ({e})"));
+    let key = minisign_verify::PublicKey::decode(key.trim()).map_err(invalid)?;
+    let signature = minisign_verify::Signature::decode(signature.trim()).map_err(invalid)?;
+    key.verify(data, &signature, false).map_err(invalid)
 }
 
 /// Hash of a file in "hash  name" lines (sha256sum format).
@@ -162,9 +174,11 @@ impl Updater {
             return Ok(());
         };
         let link = |n: &str| release.assets.iter().find(|a| a.name == n).map(|a| a.browser_download_url.clone()).ok_or_else(|| Error::msg(format!("{n} is missing from the release")));
-        let (package, sums) = (link(&name)?, link("SHA256SUMS")?);
+        let (package, sums, signature) = (link(&name)?, link("SHA256SUMS")?, link("SHA256SUMS.minisig")?);
         self.set(|s| s.phase = Phase::Downloading);
         let sums = http.get(sums).send().await?.error_for_status()?.text().await?;
+        let signature = http.get(signature).send().await?.error_for_status()?.text().await?;
+        verify_signature(UPDATE_KEY, sums.as_bytes(), &signature)?;
         let sha256 = find_sum(&sums, &name).ok_or_else(|| Error::msg(format!("SHA256SUMS has no entry for {name}")))?;
 
         std::fs::create_dir_all(&self.dir)?;
@@ -216,5 +230,17 @@ mod tests {
         let hash = "A".repeat(64);
         assert_eq!(find_sum(&format!("{hash}  a.dmg\n{hash} *b.exe\n"), "b.exe"), Some("a".repeat(64)));
         assert_eq!(find_sum("abc  a.dmg", "a.dmg"), None);
+    }
+
+    #[test]
+    fn only_signed_checksums_are_trusted() {
+        let (key, signature) = (include_str!("../tests/fixtures/update/test.pub"), include_str!("../tests/fixtures/update/SHA256SUMS.minisig"));
+        let sums = include_bytes!("../tests/fixtures/update/SHA256SUMS");
+        verify_signature(key, sums, signature).unwrap();
+        assert!(verify_signature(key, &sums[1..], signature).is_err());
+        assert!(verify_signature(key, sums, "").is_err());
+        let other_key = verify_signature(UPDATE_KEY, sums, signature).unwrap_err().to_string();
+        assert!(other_key.contains("invalid signature"), "{other_key}");
+        minisign_verify::PublicKey::decode(UPDATE_KEY.trim()).unwrap();
     }
 }

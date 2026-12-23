@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Porta release tool.
+"""Porta versions, packages and releases. Without arguments it shows a menu.
 
-Tags the current version (from Cargo.toml) on GitHub and publishes a
-GitHub Release with downloads for source, Windows, macOS and Linux (Flatpak).
+  porta-cmd.py version                     print the current version (Cargo.toml)
+  porta-cmd.py bump patch|minor|major      change the version (or --set X.Y.Z)
+  porta-cmd.py check                       clippy and tests
+  porta-cmd.py package                     build the package of this system into dist/
+  porta-cmd.py release [patch|minor|major] commit the version, tag it and push: GitHub Actions
+                                           then builds every package and publishes the release
+  porta-cmd.py ci [--start]                follow the latest run, or build without publishing
 
-Usage:
-  ./porta-cmd.py build [all|dmg|installer|flatpak ...] [--bump [PART] | --version X.Y.Z]
-  ./porta-cmd.py release [--build] [--draft] [--prerelease] [--notes FILE] [--dry-run] [--yes]
-  ./porta-cmd.py notary [--all] [--log ID] [--profile NAME]
-  ./porta-cmd.py version
+Packages: AppImage on Linux (x86_64 or aarch64, as the machine), DMG on macOS (Apple Silicon and
+Intel), installer on Windows (x64). The scripts in build/ list what each one needs.
 
-Requirements: git, GitHub CLI (`gh auth login`), the packages in dist/ produced by
-build/package.py (or pass --build to run it first).
+Releases need git, the GitHub CLI (`gh auth login`) and these secrets, in the repository or in its
+organization (organization secrets only reach public repositories on GitHub's free plan):
+  APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD   Developer ID Application certificate, base64
+  APPLE_ID, APPLE_PORTA_PASSWORD                      account and app-specific password to notarize
+  UPDATE_SIGNING_KEY, UPDATE_SIGNING_KEY_PASSWORD     minisign key of crates/porta-core/update.pub
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
+import importlib.util
 import json
+import os
+import platform
 import re
 import shutil
 import subprocess
@@ -25,308 +32,220 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent / "build"))
+from common import DIST, REPOSITORY, ROOT, PackagingError, log, run  # noqa: E402
+
 MANIFEST = ROOT / "Cargo.toml"
-DIST = ROOT / "dist"
+UPDATE_KEY = ROOT / "crates" / "porta-core" / "update.pub"
+VERSION_LINE = re.compile(r'^version = "(\d+\.\d+\.\d+)"$', re.MULTILINE)
+PARTS = ("patch", "minor", "major")
+WORKFLOW = "release.yml"
+SECRETS = ("APPLE_CERTIFICATE_P12", "APPLE_CERTIFICATE_PASSWORD", "APPLE_ID", "APPLE_PORTA_PASSWORD",
+           "UPDATE_SIGNING_KEY", "UPDATE_SIGNING_KEY_PASSWORD")
 
 
-def color(text: str, code: str) -> str:
-    return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
+def output(*cmd: str) -> str:
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        raise PackagingError(f"{' '.join(cmd)} failed:\n{(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
 
 
-def info(msg: str) -> None:
-    print(color("▸ ", "1;35") + msg)
+def confirm(question: str) -> bool:
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "s", "si", "sì")
 
 
-def fail(msg: str) -> None:
-    print(color("✖ " + msg, "1;31"), file=sys.stderr)
-    sys.exit(1)
-
-
-def run(*cmd: str, capture: bool = True, check: bool = True) -> str:
-    result = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=capture)
-    if check and result.returncode != 0:
-        fail(f"{' '.join(cmd)} failed:\n{(result.stderr or result.stdout or '').strip()}")
-    return (result.stdout or "").strip()
-
+# ── Version ──
 
 def current_version() -> str:
-    match = re.search(r'^version = "(\d+\.\d+\.\d+)"$', MANIFEST.read_text(encoding="utf-8"), re.MULTILINE)
+    match = VERSION_LINE.search(MANIFEST.read_text(encoding="utf-8"))
     if not match:
-        fail(f"No x.y.z version found in {MANIFEST}")
+        raise PackagingError(f"no x.y.z version in {MANIFEST}")
     return match.group(1)
 
 
-def expected_assets(version: str) -> dict[str, Path]:
-    """Label → package file produced by build/package.py for this version."""
-    return {
-        "macOS (Apple Silicon)": DIST / f"Porta-{version}-macos-arm64.dmg",
-        "macOS (Intel)": DIST / f"Porta-{version}-macos-x64.dmg",
-        "Windows (x64 installer)": DIST / f"Porta-{version}-windows-x64-setup.exe",
-        "Linux (Flatpak)": DIST / f"Porta-{version}-linux-x86_64.flatpak",
-    }
+def next_version(part: str) -> str:
+    major, minor, patch = map(int, current_version().split("."))
+    return {"major": f"{major + 1}.0.0", "minor": f"{major}.{minor + 1}.0", "patch": f"{major}.{minor}.{patch + 1}"}[part]
 
 
-def check_prerequisites(tag: str, dry_run: bool) -> None:
+def write_version(version: str) -> None:
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise PackagingError(f"invalid version: {version} (expected x.y.z)")
+    text = MANIFEST.read_text(encoding="utf-8")
+    MANIFEST.write_text(VERSION_LINE.sub(f'version = "{version}"', text, count=1), encoding="utf-8", newline="\n")
+    run(["cargo", "update", "--workspace", "--offline"], quiet=True)  # Cargo.lock names it too
+
+
+def bump(version: str) -> None:
+    write_version(version)
+    log(f"Version {version}")
+
+
+# ── Packages ──
+
+def check() -> None:
+    run(["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])
+    run(["cargo", "test", "--workspace", "--locked"])
+
+
+def builder(relative: str):
+    path = ROOT / "build" / relative
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def package(arch: str | None = None, notarize: bool = True) -> None:
+    version = current_version()
+    DIST.mkdir(exist_ok=True)
+    system = platform.system()
+    if system == "Darwin":
+        dmg = builder("macos/make_dmg.py")
+        files = [f for a in ([arch] if arch else dmg.TARGETS) for f in dmg.build(version, a, notarize)]
+    elif arch:
+        raise PackagingError("--arch is for macOS: elsewhere the package is for this machine")
+    elif system == "Windows":
+        files = builder("windows/make_installer.py").build(version)
+    else:
+        files = builder("linux/make_appimage.py").build(version)
+    for file in files:
+        print(f"  → {file.relative_to(ROOT)}  ({file.stat().st_size / 1_048_576:.1f} MB)")
+
+
+# ── Releases ──
+
+def check_release(tag: str) -> None:
+    """Stops before anything is changed when the release could not succeed."""
     for tool in ("git", "gh"):
         if shutil.which(tool) is None:
-            fail(f"'{tool}' is not installed")
-    if subprocess.run(["gh", "auth", "status"], cwd=ROOT, capture_output=True).returncode != 0:
-        fail("GitHub CLI is not authenticated: run 'gh auth login'")
-    if run("git", "status", "--porcelain"):
-        if not dry_run:
-            fail("The working tree has uncommitted changes: commit or stash them first")
-        info(color("warning: uncommitted changes (ignored in dry-run)", "33"))
-    branch = run("git", "rev-parse", "--abbrev-ref", "HEAD")
-    run("git", "fetch", "--quiet", "origin", "--tags")
-    if run("git", "rev-list", "--count", f"origin/{branch}..HEAD", check=False) not in ("", "0"):
-        fail(f"Local '{branch}' has commits not pushed to origin: push them first")
-    if run("git", "tag", "--list", tag):
-        fail(f"Tag {tag} already exists: bump the version with build/package.py --bump first")
-    if subprocess.run(["gh", "release", "view", tag], cwd=ROOT, capture_output=True).returncode == 0:
-        fail(f"A GitHub release named {tag} already exists")
+            raise PackagingError(f"'{tool}' is not installed")
+    if output("git", "status", "--porcelain"):
+        raise PackagingError("there are uncommitted changes: commit them first")
+    if output("git", "branch", "--show-current") != "main":
+        raise PackagingError("releases are made from main")
+    output("git", "fetch", "--quiet", "origin", "--tags")
+    if output("git", "rev-list", "--count", "HEAD..origin/main") != "0":
+        raise PackagingError("origin/main has commits that are missing here: pull them first")
+    if output("git", "tag", "--list", tag):
+        raise PackagingError(f"tag {tag} already exists: choose a new version")
+
+    own = {s["name"] for s in json.loads(output("gh", "secret", "list", "--repo", REPOSITORY, "--json", "name"))}
+    shared = set(output("gh", "api", f"repos/{REPOSITORY}/actions/organization-secrets", "--jq", ".secrets[].name").split())
+    public = output("gh", "repo", "view", REPOSITORY, "--json", "visibility", "--jq", ".visibility") == "PUBLIC"
+    if missing := [s for s in SECRETS if s not in own | shared]:
+        raise PackagingError(f"missing GitHub secrets: {', '.join(missing)}")
+    if not public and not own.issuperset(SECRETS):
+        raise PackagingError(f"{REPOSITORY} is private: the organization's secrets would reach the workflow empty")
 
 
-def mac_note(assets: dict[str, Path]) -> str:
-    """macOS install hint, depending on whether every DMG carries a stapled notarization ticket."""
-    dmgs = [p for p in assets.values() if p.suffix == ".dmg" and p.exists()]
-    notarized = bool(dmgs) and all(
-        subprocess.run(["xcrun", "stapler", "validate", str(p)], capture_output=True).returncode == 0 for p in dmgs)
-    if notarized:
-        return "**macOS:** signed with a Developer ID and notarized by Apple: open the DMG and drag Porta into Applications."
-    return ("**macOS:** this build is not notarized. On first launch open *System Settings → Privacy & Security* "
-            "and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Porta.app`.")
-
-
-def release_notes(version: str, tag: str, assets: dict[str, Path]) -> str:
-    previous = run("git", "describe", "--tags", "--abbrev=0", "HEAD", check=False)
-    log_range = f"{previous}..HEAD" if previous else "HEAD"
-    commits = run("git", "log", log_range, "--no-merges", "--format=- %s")
-    downloads = "\n".join(f"| {label} | `{path.name}` |" for label, path in assets.items())
-    return f"""## Porta {version}
-
-### Downloads
-
-| Platform | File |
-|----------|------|
-{downloads}
-| Source code | `Porta-{version}-source.tar.gz`, `Porta-{version}-source.zip` |
-
-**Linux:** `flatpak install --user Porta-{version}-linux-x86_64.flatpak`
-
-{mac_note(assets)}
-
-### Changes{f' since {previous}' if previous else ''}
-
-{commits or '- Initial release'}
-"""
-
-
-def source_archives(version: str, tag: str, workdir: Path) -> list[Path]:
-    """Archives of the tagged tree (git archive excludes untracked build outputs)."""
-    prefix = f"Porta-{version}/"
-    out = []
-    for fmt in ("tar.gz", "zip"):
-        path = workdir / f"Porta-{version}-source.{fmt}"
-        run("git", "archive", f"--format={fmt}", f"--prefix={prefix}", "-o", str(path), "HEAD")
-        out.append(path)
-    return out
-
-
-def cmd_release(args: argparse.Namespace) -> None:
-    version = current_version()
+def release(version: str, yes: bool = False) -> None:
     tag = f"v{version}"
-    info(f"Releasing Porta {version} ({tag})")
-    check_prerequisites(tag, args.dry_run)
+    check_release(tag)
+    log(f"Porta {version}, from {output('git', 'log', '-1', '--format=%h %s')}")
+    if not yes and not confirm(f"Tag {tag} and push it with main? GitHub Actions then publishes the release"):
+        raise PackagingError("cancelled")
+    if version != current_version():
+        bump(version)
+        output("git", "commit", "--quiet", "-m", f"Version {version}", "--", "Cargo.toml", "Cargo.lock")
+    output("git", "tag", "-a", tag, "-m", f"Porta {version}")
+    output("git", "push", "--atomic", "origin", "main", tag)
+    log(f"{tag} pushed: follow the build with 'porta-cmd.py ci'")
 
-    assets = expected_assets(version)
-    missing = [p for p in assets.values() if not p.exists()]
-    if missing and args.build:
-        info("Building packages (build/package.py)…")
-        if args.dry_run:
-            info("[dry-run] would run build/package.py")
-        else:
-            subprocess.run([str(ROOT / "build" / "package.py")], cwd=ROOT, check=True)
-            missing = [p for p in assets.values() if not p.exists()]
-    if missing and not args.dry_run:
-        fail("Missing packages (run build/package.py, or pass --build):\n  " + "\n  ".join(map(str, missing)))
 
-    notes = Path(args.notes).read_text(encoding="utf-8") if args.notes else release_notes(version, tag, assets)
-    commit = run("git", "rev-parse", "--short", "HEAD")
-
-    print()
-    print(f"  Tag:      {tag} → {commit}")
-    print(f"  Release:  {'draft ' if args.draft else ''}{'pre-release' if args.prerelease else 'release'}")
-    for label, path in assets.items():
-        size = f"{path.stat().st_size / 1_048_576:.1f} MB" if path.exists() else "missing"
-        print(f"  {label:<24} {path.name} ({size})")
-    print(f"  {'Source code':<24} Porta-{version}-source.tar.gz / .zip")
-    print()
-
-    if args.dry_run:
-        info("[dry-run] release notes:\n")
-        print(notes)
-        info("[dry-run] nothing was tagged or published")
+def ci(start: bool = False) -> None:
+    if start:
+        run(["gh", "workflow", "run", WORKFLOW, "--repo", REPOSITORY, "--ref", "main"])
         return
-
-    if not args.yes:
-        answer = input(f"Create tag {tag}, push it and publish the release? [y/N] ").strip().lower()
-        if answer not in ("y", "yes", "s", "si", "sì"):
-            fail("Aborted")
-
-    info(f"Creating annotated tag {tag}")
-    run("git", "tag", "-a", tag, "-m", f"Porta {version}")
-    try:
-        run("git", "push", "origin", tag)
-    except SystemExit:
-        run("git", "tag", "-d", tag, check=False)
-        raise
-
-    with tempfile.TemporaryDirectory() as tmp:
-        files = [str(p) for p in assets.values()] + [str(p) for p in source_archives(version, tag, Path(tmp))]
-        # Porta's auto-updater verifies every download against this file.
-        sums = Path(tmp) / "SHA256SUMS"
-        sums.write_text("".join(f"{sha256(Path(f))}  {Path(f).name}\n" for f in files), encoding="utf-8")
-        files.append(str(sums))
-        notes_file = Path(tmp) / "notes.md"
-        notes_file.write_text(notes, encoding="utf-8")
-        cmd = ["gh", "release", "create", tag, *files, "--title", f"Porta {version}",
-               "--notes-file", str(notes_file), "--verify-tag"]
-        if args.draft:
-            cmd.append("--draft")
-        if args.prerelease:
-            cmd.append("--prerelease")
-        info("Uploading release assets (this can take a while)…")
-        url = run(*cmd)
-    info(f"Published: {url}")
+    latest = output("gh", "run", "list", "--repo", REPOSITORY, "--workflow", WORKFLOW, "--limit", "1", "--json", "databaseId", "--jq", ".[0].databaseId")
+    if not latest:
+        raise PackagingError("the release workflow has not run yet")
+    run(["gh", "run", "watch", latest, "--repo", REPOSITORY, "--exit-status"])
 
 
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+# ── Steps of the release workflow ──
+
+def ci_check() -> None:
+    """Stops a tag build whose tag is not the version in Cargo.toml."""
+    if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ.get("GITHUB_REF_NAME") != f"v{current_version()}":
+        raise PackagingError(f"tag {os.environ.get('GITHUB_REF_NAME')} is not the version in Cargo.toml (v{current_version()})")
+    log(f"Porta {current_version()}")
 
 
-def _age(iso: str) -> str:
-    from datetime import datetime, timezone
-    try:
-        started = datetime.fromisoformat(iso.replace("Z", "+00:00"))
-    except ValueError:
-        return ""
-    minutes = int((datetime.now(timezone.utc) - started).total_seconds() // 60)
-    return f"{minutes // 60}h {minutes % 60:02d}m ago" if minutes >= 60 else f"{minutes}m ago"
+def sign_sums(sums: Path) -> None:
+    """Signs SHA256SUMS: Porta installs an update only when this signature is valid."""
+    key, password = os.environ.get("UPDATE_SIGNING_KEY", ""), os.environ.get("UPDATE_SIGNING_KEY_PASSWORD", "")
+    if not key.strip():
+        raise PackagingError("UPDATE_SIGNING_KEY is empty")
+    sums = sums.resolve()
+    signature = sums.with_name(sums.name + ".minisig")
+    with tempfile.TemporaryDirectory() as private:
+        file = Path(private) / "update.key"
+        file.touch(mode=0o600)
+        file.write_text(key.strip() + "\n", encoding="ascii")
+        result = subprocess.run(["minisign", "-S", "-s", str(file), "-m", str(sums), "-x", str(signature), "-t", f"Porta {current_version()}"],
+                                input=password + "\n", text=True, capture_output=True)
+    if result.returncode != 0:
+        raise PackagingError(f"minisign failed: {result.stderr.strip()}")
+    # The key must be the one that released copies of Porta trust.
+    run(["minisign", "-V", "-p", UPDATE_KEY, "-m", sums, "-x", signature])
 
 
-# Package format → build/package.py target (the platform names work too).
-BUILD_TARGETS = {"dmg": "mac", "installer": "windows", "flatpak": "linux", "mac": "mac", "windows": "windows", "linux": "linux"}
+# ── Command line ──
 
-
-def cmd_build(args: argparse.Namespace) -> None:
-    """Builds some or all packages into dist/ through build/package.py."""
-    formats = args.formats or ["all"]
-    cmd = [str(ROOT / "build" / "package.py")]
-    if "all" not in formats:
-        for target in dict.fromkeys(BUILD_TARGETS[f] for f in formats):
-            cmd += ["--only", target]
-    if args.bump:
-        cmd += ["--bump", args.bump]
-    elif args.explicit:
-        cmd += ["--version", args.explicit]
-    info("build/package.py " + " ".join(cmd[1:]))
-    sys.stdout.flush()  # keep this line above the build output
-    sys.exit(subprocess.run(cmd, cwd=ROOT).returncode)
-
-
-def cmd_notary(args: argparse.Namespace) -> None:
-    """Shows Apple notarization status for the submissions and the DMGs of the current version."""
-    if shutil.which("xcrun") is None:
-        fail("xcrun not found: notarization status is only available on macOS")
-    profile = args.profile
-
-    if args.log:
-        result = subprocess.run(["xcrun", "notarytool", "log", args.log, "--keychain-profile", profile],
-                                cwd=ROOT, text=True, capture_output=True)
-        print(result.stdout or result.stderr)
-        return
-
-    result = subprocess.run(["xcrun", "notarytool", "history", "--keychain-profile", profile, "--output-format", "json"],
-                            cwd=ROOT, text=True, capture_output=True)
-    try:
-        history = json.loads(result.stdout).get("history", [])
-    except json.JSONDecodeError:
-        fail(f"cannot read notarization history (profile '{profile}'): {(result.stderr or result.stdout).strip()}")
-
+def menu() -> None:
     version = current_version()
-    if not args.all:
-        history = [h for h in history if f"-{version}-" in h.get("name", "")]
-    colors = {"Accepted": "32", "In Progress": "33", "Invalid": "31", "Rejected": "31"}
-
-    info(f"Apple notarization submissions{'' if args.all else f' for {version}'} (profile '{profile}')")
-    if not history:
-        print("  none")
-    for h in history:
-        status = h.get("status", "?")
-        print(f"  {color(f'{status:<12}', colors.get(status, '0'))} {h.get('name', '?'):<40} "
-              f"{_age(h.get('createdDate', '')):<10} {h.get('id', '')}")
-
-    print()
-    info(f"DMGs in dist/ for {version}")
-    for label, path in expected_assets(version).items():
-        if path.suffix != ".dmg":
-            continue
-        if not path.exists():
-            state = color("missing", "31")
-        elif subprocess.run(["xcrun", "stapler", "validate", str(path)], capture_output=True).returncode == 0:
-            state = color("notarized and stapled", "32")
-        elif (ROOT / "artifacts" / "notary" / f"{path.name}.json").exists():
-            state = color("submitted, waiting for Apple", "33")
-        else:
-            state = color("not notarized", "31")
-        print(f"  {label:<24} {path.name:<36} {state}")
-
-    pending = sorted((ROOT / "artifacts" / "notary").glob("*.json"))
-    if pending:
-        names = " ".join(f"dist/{json.loads(p.read_text())['dmg']}" for p in pending)
-        print(f"\nWhen Apple accepts, staple with: build/macos/make_dmg.py --notarize {names}")
+    actions = [("Checks (clippy, tests)", check), ("Package for this system", package),
+               *((f"Release {next_version(p)} ({p})", lambda p=p: release(next_version(p))) for p in PARTS),
+               (f"Release {version} (current version)", lambda: release(version)), ("Follow the release build", ci)]
+    print(f"Porta {version}")
+    for n, (label, _) in enumerate(actions, 1):
+        print(f"  {n}) {label}")
+    answer = input("Choice (Enter to quit): ").strip()
+    if answer.isdigit() and 1 <= int(answer) <= len(actions):
+        actions[int(answer) - 1][1]()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="porta-cmd.py", description="Porta release tool")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    build = sub.add_parser("build", help="build packages into dist/ (all of them, or the given formats)",
-                           description="Build the given package formats for the current version; with no format, build all.")
-    build.add_argument("formats", nargs="*", choices=["all", *BUILD_TARGETS], metavar="FORMAT",
-                       help="all (default), dmg, installer or flatpak (or mac, windows, linux)")
-    bump = build.add_mutually_exclusive_group()
-    bump.add_argument("--bump", nargs="?", const="patch", choices=("major", "minor", "patch"),
-                      help="increment the version first (default part: patch)")
-    bump.add_argument("--version", dest="explicit", metavar="X.Y.Z", help="set an explicit version first")
-    build.set_defaults(func=cmd_build)
-
-    rel = sub.add_parser("release", help="tag the current version and publish a GitHub release")
-    rel.add_argument("--build", action="store_true", help="run build/package.py if packages are missing")
-    rel.add_argument("--draft", action="store_true", help="create the release as a draft")
-    rel.add_argument("--prerelease", action="store_true", help="mark the release as a pre-release")
-    rel.add_argument("--notes", metavar="FILE", help="use this Markdown file as release notes")
-    rel.add_argument("--dry-run", action="store_true", help="show what would happen without tagging or publishing")
-    rel.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
-    rel.set_defaults(func=cmd_release)
-
-    notary = sub.add_parser("notary", help="show Apple notarization status of the macOS DMGs")
-    notary.add_argument("--all", action="store_true", help="show submissions of every version, not just the current one")
-    notary.add_argument("--log", metavar="ID", help="print Apple's detailed report for a submission")
-    notary.add_argument("--profile", default="porta-notary", help="notarytool keychain profile (default: porta-notary)")
-    notary.set_defaults(func=cmd_notary)
-
-    ver = sub.add_parser("version", help="print the current version")
-    ver.set_defaults(func=lambda _: print(current_version()))
-
+    parser = argparse.ArgumentParser(prog="porta-cmd.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    commands.add_parser("version")
+    for name in ("bump", "release"):
+        cmd = commands.add_parser(name)
+        which = cmd.add_mutually_exclusive_group(required=name == "bump")
+        which.add_argument("part", nargs="?", choices=PARTS)
+        which.add_argument("--set", dest="explicit", metavar="X.Y.Z")
+        if name == "release":
+            cmd.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
+    commands.add_parser("check")
+    cmd = commands.add_parser("package")
+    cmd.add_argument("--arch", choices=("arm64", "x64"), help="only this architecture (macOS)")
+    cmd.add_argument("--no-notarize", action="store_true", help="skip Apple's notarization (macOS)")
+    commands.add_parser("ci").add_argument("--start", action="store_true", help="build the packages without publishing")
+    commands.add_parser("ci-check")
+    commands.add_parser("sign-sums").add_argument("file", type=Path)
     args = parser.parse_args()
-    args.func(args)
+
+    version = args.explicit or (next_version(args.part) if args.part else current_version()) if args.command in ("bump", "release") else ""
+    {
+        None: menu,
+        "version": lambda: print(current_version()),
+        "bump": lambda: bump(version),
+        "check": check,
+        "package": lambda: package(args.arch, not args.no_notarize),
+        "release": lambda: release(version, args.yes),
+        "ci": lambda: ci(args.start),
+        "ci-check": ci_check,
+        "sign-sums": lambda: sign_sums(args.file),
+    }[args.command]()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except PackagingError as e:
+        sys.exit(f"error: {e}")
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nInterrupted")

@@ -19,8 +19,8 @@ passphrase the files cannot be recovered.
 
 ## Install
 
-Download Porta from the [releases page](https://github.com/balthier82/porta/releases).
-On Linux: `flatpak install --user Porta-<version>-linux-x86_64.flatpak`
+Download Porta from the [releases page](https://github.com/meserico/porta/releases).
+On Linux, make the AppImage executable (`chmod +x Porta-*.AppImage`) and open it.
 
 ## Google Drive, OneDrive and Dropbox
 
@@ -45,8 +45,8 @@ cargo run -p porta                       # run
 PORTA_DEMO=browse cargo run -p porta     # run with sample data
 cargo test                               # test
 crates/porta-core/tests/servers.py       # test against local servers
-./porta-cmd.py build                     # build the packages
-./porta-cmd.py release                   # publish a release
+./porta-cmd.py package                   # build the package of this system
+./porta-cmd.py release patch             # publish a new version through GitHub Actions
 ```
 
 Each script explains its options and requirements in its first lines.

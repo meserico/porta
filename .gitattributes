@@ -1,0 +1,3 @@
+* text=auto
+# Signed: its bytes must not change on checkout.
+crates/porta-core/tests/fixtures/** -text
