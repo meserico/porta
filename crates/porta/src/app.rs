@@ -2,7 +2,7 @@
 //! the interface thread; network and disk work runs on the tokio runtime.
 use crate::settings::Settings;
 use crate::session::Session;
-use crate::{Connection, Entry, I18n, MainWindow, Overlay, PromptData, Transfer, UpdateWindow, editor, installer};
+use crate::{Connection, Entry, I18n, MainWindow, Overlay, PromptData, Transfer, UpdateWindow, editor, installer, instance};
 use porta_core::i18n::{Localizer, system_language};
 use porta_core::profile::{Profile, ProfileStore, Protocol};
 use porta_core::fs::RemoteFs;
@@ -62,6 +62,10 @@ pub fn argb(rgb: u32) -> slint::Color {
 }
 
 pub fn run(rt: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>> {
+    let instance = if demo::is_enabled() { None } else { Some(instance::acquire()) };
+    if let Some(None) = instance {
+        return Ok(()); // the window of the running Porta has been shown
+    }
     let settings = Settings::load();
     let mut i18n = Localizer::load(Some(paths::languages_dir()));
     i18n.set_language(settings.language.as_deref().unwrap_or(&system_language()));
@@ -123,6 +127,9 @@ pub fn run(rt: tokio::runtime::Handle) -> Result<(), Box<dyn std::error::Error>>
         *app.shadow.borrow_mut() = crate::shadow::Shadow::new(&app.ui);
     }
     app.ui.show()?;
+    if let Some(Some(instance)) = &instance {
+        instance.listen(|| on_ui(|a| a.show_window()));
+    }
 
     if let Some(e) = update_error.or(load_error) {
         app.show_error(e);
@@ -305,6 +312,11 @@ impl App {
     }
 
     // ── Language ──
+
+    fn show_window(&self) {
+        self.ui.window().set_minimized(false);
+        self.ui.window().with_winit_window(|w| w.focus_window());
+    }
 
     pub fn set_language(&self, code: &str) {
         self.i18n.borrow_mut().set_language(code);
@@ -498,7 +510,10 @@ impl App {
             let app = self.clone();
             self.spawn(async move {
                 let updater = app.updater.clone();
+                // The new version is started before this one ends, and must not be sent back to it.
+                instance::ending(true);
                 let done = app.rt.spawn_blocking(move || installer::install(&pending, &updater)).await;
+                instance::ending(!matches!(done, Ok(Err(_)) | Err(_)));
                 match done.map_err(|e| e.to_string()).and_then(|r| r) {
                     Ok(()) => {
                         let _ = slint::quit_event_loop();

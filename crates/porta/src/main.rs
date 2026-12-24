@@ -4,6 +4,7 @@
 mod app;
 mod editor;
 mod installer;
+mod instance;
 mod session;
 #[cfg(target_os = "linux")]
 mod shadow;

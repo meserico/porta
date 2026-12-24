@@ -37,7 +37,8 @@ VIAddVersionKey "LegalCopyright" "(C) 2026 ${PUBLISHER}"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "${ASSETS}\installer\nsis-header.bmp"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION StartPorta
 !define MUI_LANGDLL_ALLLANGUAGES
 
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
@@ -112,10 +113,16 @@ Function SkipOnUpdate
     Abort
 FunctionEnd
 
-; After an update Porta is started again, through Explorer so it does not inherit the installer's elevation.
+; Through Explorer, so that Porta does not inherit the installer's elevation (Windows would then block
+; files dragged onto it).
+Function StartPorta
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+FunctionEnd
+
+; After an update Porta is started again.
 Function .onInstSuccess
   StrCmp $IsUpdate 1 0 +2
-    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+    Call StartPorta
 FunctionEnd
 
 ; The installer and uninstaller delete the install folder recursively, so it must be Porta's own folder.
