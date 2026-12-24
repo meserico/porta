@@ -6,7 +6,7 @@
 
 Porta is a file browser for servers and cloud storage. It runs on Windows, macOS and Linux.
 
-![Porta](docs/assets/screenshot-light.png)
+![Porta](assets/screenshots/main.png)
 
 It connects to:
 
@@ -45,6 +45,7 @@ cargo run -p porta                       # run
 PORTA_DEMO=browse cargo run -p porta     # run with sample data
 cargo test                               # test
 crates/porta-core/tests/servers.py       # test against local servers
+site/build.py                            # build the website into site/_site
 ./porta-cmd.py package                   # build the package of this system
 ./porta-cmd.py release patch             # publish a new version through GitHub Actions
 ```

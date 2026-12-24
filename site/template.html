@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{url}}">
+{{hreflang}}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{base}}img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{root}}img/porta.svg" type="image/svg+xml">
+<link rel="icon" href="{{root}}img/favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="{{root}}img/porta-256.png">
+<link rel="preload" href="{{root}}fonts/Inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}css/site.css">
+<script>{{head_js}}</script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#main"><img src="{{root}}img/porta.svg" alt="" width="34" height="34">Porta</a>
+    <nav aria-label="{{nav_label}}">
+      <a href="#encryption">{{nav_encryption}}</a>
+      <a href="#transfers">{{nav_transfers}}</a>
+      <a href="#download">{{nav_download}}</a>
+      <a href="https://github.com/meserico/porta">GitHub</a>
+    </nav>
+    <div class="tools">
+      <details class="lang">
+        <summary aria-label="{{lang_label}}">{{lang_name}}</summary>
+        <ul>{{lang_links}}</ul>
+      </details>
+      <button id="theme" type="button" aria-pressed="false" aria-label="{{theme_label}}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap">
+    <h1>{{hero_title}}</h1>
+    <p class="lead">{{hero_text}}</p>
+    <div class="actions">
+      <a class="button" id="get" href="https://github.com/meserico/porta/releases" data-for="{{get_for}}">{{get}}</a>
+      <a class="quiet" href="#download">{{get_all}}</a>
+    </div>
+    <p class="fine">{{hero_fine}}</p>
+  </section>
+
+  <section class="doors" aria-label="{{doors_label}}">
+    <div class="wrap">{{doors}}</div>
+  </section>
+
+  <div class="stage">
+    <div class="wrap">{{shot_browse}}</div>
+  </div>
+
+  <section class="vault" id="encryption">
+    <div class="wrap">
+      <div>
+        <h2>{{enc_title}}</h2>
+        <p>{{enc_text}}</p>
+        <div class="cipher">
+          <label for="plain">{{enc_plain}}</label>
+          <input id="plain" type="text" maxlength="60" autocomplete="off" spellcheck="false" value="{{enc_sample}}">
+          <p id="cipher-label">{{enc_cipher}}</p>
+          <output id="cipher" for="plain" aria-labelledby="cipher-label" aria-live="off">8f 1c e2 47 b0 5d 93 0a 6e f4 21 c8 77 3b d9 14 a5 60 fe 88 02 9d 4c b3 e7 16 5a c1 38 f0 6b 92 2d 84 cb 0f 71 ae 59 e6 13 d8 40 9a</output>
+          <p class="note">{{enc_note}}</p>
+        </div>
+        <ul class="facts">
+          <li>{{enc_fact1}}</li>
+          <li>{{enc_fact2}}</li>
+          <li>{{enc_fact3}}</li>
+        </ul>
+      </div>
+      {{shot_editor}}
+    </div>
+  </section>
+
+  <section class="moves wrap" id="transfers">
+    <div class="intro">
+      <h2>{{move_title}}</h2>
+      <p>{{move_text}}</p>
+    </div>
+    {{shot_transfers}}
+    <dl>
+      <div><dt>{{move1_t}}</dt><dd>{{move1}}</dd></div>
+      <div><dt>{{move2_t}}</dt><dd>{{move2}}</dd></div>
+      <div><dt>{{move3_t}}</dt><dd>{{move3}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="tongues">
+    <div class="wrap">
+      <h2>{{lang_title}}</h2>
+      <p class="names">{{languages}}</p>
+      <p>{{lang_text}}</p>
+    </div>
+  </section>
+
+  <section class="get wrap" id="download">
+    <h2>{{dl_title}}</h2>
+    <p id="release" data-released="{{dl_released}}" data-soon="{{dl_soon}}">{{dl_text}}</p>
+    <ul class="files">
+      <li data-os="windows"><h3>Windows</h3><p>{{dl_win}}</p>
+        <a data-asset="windows-x64-setup.exe" href="https://github.com/meserico/porta/releases">x64 <small></small></a></li>
+      <li data-os="mac"><h3>macOS</h3><p>{{dl_mac}}</p>
+        <a data-asset="macos-arm64.dmg" href="https://github.com/meserico/porta/releases">Apple Silicon <small></small></a>
+        <a data-asset="macos-x64.dmg" href="https://github.com/meserico/porta/releases">Intel <small></small></a></li>
+      <li data-os="linux"><h3>Linux</h3><p>{{dl_linux}}</p>
+        <a data-asset="linux-x86_64.AppImage" href="https://github.com/meserico/porta/releases">x86_64 <small></small></a>
+        <a data-asset="linux-aarch64.AppImage" href="https://github.com/meserico/porta/releases">aarch64 <small></small></a></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="more" href="https://meserico.github.io/">{{more_apps}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <nav aria-label="{{footer_label}}">
+      <a href="https://github.com/meserico/porta">{{foot_source}}</a>
+      <a href="https://github.com/meserico/porta/releases">{{foot_releases}}</a>
+      <a href="https://github.com/meserico/porta/issues">{{foot_issue}}</a>
+    </nav>
+    <p>{{foot_text}}</p>
+  </div>
+</footer>
+<script src="{{root}}js/site.js" defer></script>
+</body>
+</html>

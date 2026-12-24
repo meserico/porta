@@ -1,4 +1,6 @@
 //! Renders every screen to image files (PORTA_SHOTS=folder), to compare them with a reference.
+//! With PORTA_SHOTS_LANGS=en-US,it-IT it renders the website's screens instead, in those languages
+//! (see site/shots.py).
 use crate::app::App;
 use crate::{Overlay, Transfer};
 use porta_core::profile::{Profile, Protocol};
@@ -10,7 +12,10 @@ use std::time::Duration;
 pub fn start(app: Rc<App>, dir: PathBuf) {
     let a = app.clone();
     app.spawn(async move {
-        run(&a, &dir).await;
+        match std::env::var("PORTA_SHOTS_LANGS") {
+            Ok(langs) => site(&a, &dir, &langs).await,
+            Err(_) => run(&a, &dir).await,
+        }
         let _ = slint::quit_event_loop();
     });
 }
@@ -25,6 +30,60 @@ async fn shot(app: &App, dir: &Path, name: &str) {
     let mut data = format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", image.width(), image.height()).into_bytes();
     data.extend_from_slice(image.as_bytes());
     let _ = std::fs::write(dir.join(format!("{name}.pam")), data);
+}
+
+fn row(name: &str, upload: bool, progress: f32, state: &str, error: &str) -> Transfer {
+    Transfer {
+        id: 0,
+        name: name.into(),
+        upload,
+        progress,
+        state: format!("Transfers.{state}").into(),
+        active: matches!(state, "Running" | "Queued"),
+        error: error.into(),
+    }
+}
+
+async fn site(app: &Rc<App>, dir: &Path, langs: &str) {
+    let find = |p: Protocol| app.store.lock().unwrap().profiles().iter().find(|x| x.protocol == p).cloned().expect("sample connection");
+    let ui = &app.ui;
+    wait(app, 500).await;
+    while !app.sessions.borrow().is_empty() {
+        app.close_tab(0);
+    }
+    for p in [Protocol::Sftp, Protocol::AmazonS3, Protocol::GoogleDrive] {
+        ui.set_selected_connection(find(p).id.to_string().into());
+        app.connect(find(p).id);
+        wait(app, 450).await;
+    }
+    app.transfers.set_vec([
+        row("Homepage.fig", true, 64.0, "Running", ""),
+        row("Product demo.mp4", false, 38.0, "Running", ""),
+        row("Brand guidelines.pdf", true, 100.0, "Completed", ""),
+        row("Q4 Roadmap.pptx", false, 100.0, "Completed", ""),
+        row("Team offsite 01.heic", true, 0.0, "Queued", ""),
+    ]);
+    for lang in langs.split(',') {
+        app.set_language(lang);
+        for theme in ["light", "dark"] {
+            app.settings.borrow_mut().theme = if theme == "dark" { "Dark" } else { "Light" }.into();
+            app.apply_theme();
+            app.select_tab(2);
+            ui.set_active_transfers(0);
+            shot(app, dir, &format!("browse-{lang}-{theme}")).await;
+            ui.set_active_transfers(3);
+            ui.set_transfers_open(true);
+            shot(app, dir, &format!("transfers-{lang}-{theme}")).await;
+            ui.set_transfers_open(false);
+            app.edit(Some(find(Protocol::AmazonS3)));
+            wait(app, 100).await;
+            ui.set_shot(1);
+            shot(app, dir, &format!("editor-{lang}-{theme}")).await;
+            ui.set_shot(0);
+            wait(app, 60).await;
+            app.dismiss();
+        }
+    }
 }
 
 async fn run(app: &Rc<App>, dir: &Path) {
@@ -53,15 +112,6 @@ async fn run(app: &Rc<App>, dir: &Path) {
         app.select_tab(1);
         shot(app, dir, &format!("{t}-encrypted")).await;
 
-        let row = |name: &str, upload, progress, state: &str, error: &str| Transfer {
-            id: 0,
-            name: name.into(),
-            upload,
-            progress,
-            state: format!("Transfers.{state}").into(),
-            active: matches!(state, "Running" | "Queued"),
-            error: error.into(),
-        };
         let rows = [row("catalog.zip", true, 42.0, "Running", ""), row("report.pdf", false, 100.0, "Completed", ""), row("broken.bin", false, 10.0, "Failed", "Connection reset"), row("later.txt", true, 0.0, "Queued", "")];
         app.transfers.set_vec(rows);
         ui.set_active_transfers(2);
