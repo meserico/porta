@@ -36,7 +36,7 @@ fetch("https://api.github.com/repos/meserico/porta/releases/latest").then(async 
     const asset = assets.find((x) => x.name.endsWith(a.dataset.asset));
     if (!asset) continue;
     a.href = asset.browser_download_url;
-    a.querySelector("small").textContent = `${(asset.size / 1048576).toLocaleString(root.lang, { maximumFractionDigits: 0 })} MB`;
+    a.querySelector("small").textContent = `${tag_name.replace(/^v/, "")} · ${(asset.size / 1048576).toLocaleString(root.lang, { maximumFractionDigits: 0 })} MB`;
   }
   // Browsers hide the processor: only Windows has a single package that is surely the right one.
   get.href = os === "windows" ? mine.querySelector("a").href : "#download";
