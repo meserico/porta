@@ -48,5 +48,11 @@ fn select_backend() -> Result<(), slint::PlatformError> {
         // Native traffic lights on top of Porta's own title bar.
         selector = selector.with_winit_window_attributes_hook(|a| a.with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true));
     }
+    #[cfg(windows)]
+    {
+        use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+        // A window without the system title bar loses its shadow unless it asks for one.
+        selector = selector.with_winit_window_attributes_hook(|a| a.with_undecorated_shadow(true));
+    }
     selector.select()
 }
