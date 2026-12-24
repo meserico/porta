@@ -89,12 +89,6 @@ li:hover .leaf{transform:rotateY(-138deg)}
 .vault .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(2.5rem,6vw,5.5rem);align-items:center}
 .vault h2+p{margin:1.5rem 0 2rem;font-size:1.15rem;color:var(--night-soft)}
 .vault .shot img{border:0;border-radius:18px;box-shadow:0 40px 90px -20px #000a}
-.cipher{padding:1.4rem;border:1px solid var(--night-line);border-radius:16px;background:#ffffff0a}
-.cipher label,#cipher-label{display:block;font-weight:600;font-size:.95rem;margin-bottom:.5rem}
-.cipher input{width:100%;padding:.75rem .9rem;border:1px solid #7f7cc4;border-radius:10px;background:var(--night-2);color:inherit;font:inherit}
-#cipher-label{margin-top:1.2rem}
-.cipher output{display:block;height:6.4rem;overflow:hidden;font:.92rem/1.6rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--light)}
-.note{margin-top:.9rem;font-size:.9rem;color:var(--night-soft)}
 .facts{margin-top:2rem;display:grid;gap:.9rem}
 .facts li{padding-left:1.5rem;position:relative;color:var(--night-soft)}
 .facts li::before{content:"";position:absolute;left:0;top:.38rem;width:.62rem;height:1rem;border-radius:1rem 1rem 0 0;background:var(--light)}

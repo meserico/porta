@@ -1,4 +1,4 @@
-// Language and theme choices, the live encryption sample and the links to the latest release.
+// Language and theme choices, and the links to the latest release.
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
 document.querySelectorAll(".lang a").forEach((a) => a.addEventListener("click", () => store("porta-lang", a.lang)));
@@ -16,22 +16,6 @@ const showTheme = () => button.setAttribute("aria-pressed", isDark());
 button.addEventListener("click", () => { root.dataset.theme = isDark() ? "light" : "dark"; store("theme", root.dataset.theme); showTheme(); });
 system.addEventListener("change", showTheme);
 showTheme();
-
-// What the visitor types is encrypted here, in the page, and goes nowhere.
-const plain = document.getElementById("plain");
-const cipher = document.getElementById("cipher");
-if (window.crypto?.subtle) {
-  const key = crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-  let turn = 0;
-  const encrypt = async () => {
-    const mine = ++turn;
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key, new TextEncoder().encode(plain.value));
-    if (mine === turn) cipher.textContent = [...new Uint8Array(data)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
-  };
-  plain.addEventListener("input", encrypt);
-  encrypt();
-} else plain.readOnly = true;
 
 // Until the release is known (or without GitHub's API) every link leads to the releases page.
 const agent = navigator.userAgent;
