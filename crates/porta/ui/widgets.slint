@@ -258,14 +258,31 @@ export component ComboBox inherits Rectangle {
     in property <int> current;
     in property <length> popup-limit: 400px;
     callback selected(int);
-    public function open() { popup.show(); }
+    // The option the keyboard is on while the list is open.
+    private property <int> marked;
+    private property <bool> tabbed;
+    public function open() { root.marked = root.current; popup.show(); }
     public function close() { popup.close(); }
+    function choose(i: int) { if (i != root.current && i >= 0 && i < root.options.length) { root.selected(i); } }
     height: 32px;
     border-radius: 8px;
-    border-width: 1px;
-    border-color: Ui.control-border;
+    border-width: root.tabbed ? 2px : 1px;
+    border-color: root.tabbed ? Ui.accent : Ui.control-border;
     background: Ui.control-bg;
+    forward-focus: keys;
     accessible-role: combobox;
+    accessible-action-expand => { root.open(); }
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-gained(reason) => { root.tabbed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.tabbed = false; }
+        key-pressed(e) => {
+            if ((e.text == Key.DownArrow && e.modifiers.alt) || e.text == Key.Return || e.text == " " || e.text == Key.F4) { root.open(); return accept; }
+            if (e.text == Key.DownArrow) { root.choose(root.current + 1); return accept; }
+            if (e.text == Key.UpArrow) { root.choose(root.current - 1); return accept; }
+            reject
+        }
+    }
     accessible-value: root.options[root.current].text;
     if root.dots: Rectangle {
         x: Ui.at(root.width, 12px, self.width);
@@ -284,13 +301,32 @@ export component ComboBox inherits Rectangle {
         color: Ui.base;
     }
     Icon { x: Ui.at-end(root.width, 10px, self.width); y: 13px; size: 12px; glyph: Icons.arrow-down; color: Ui.glyph; stroke: 1px; }
-    TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
+    TouchArea { mouse-cursor: pointer; clicked => { keys.focus(); root.open(); } }
     popup := PopupWindow {
+        forward-focus: popup-keys;
         x: 0;
         y: root.height;
         width: root.width;
         height: min(root.options.length * 29px + 10px, root.popup-limit);
         close-policy: close-on-click;
+        popup-keys := FocusScope {
+            focus-on-click: false;
+            function mark(i: int) {
+                root.marked = clamp(i, 0, root.options.length - 1);
+                list.reveal(root.marked * 29px, 29px);
+            }
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow) { self.mark(root.marked + 1); return accept; }
+                if (e.text == Key.UpArrow) { self.mark(root.marked - 1); return accept; }
+                if (e.text == Key.PageDown) { self.mark(root.marked + 10); return accept; }
+                if (e.text == Key.PageUp) { self.mark(root.marked - 10); return accept; }
+                if (e.text == Key.Home) { self.mark(0); return accept; }
+                if (e.text == Key.End) { self.mark(root.options.length - 1); return accept; }
+                if (e.text == Key.Return || e.text == " ") { root.close(); root.choose(root.marked); return accept; }
+                if (e.text == Key.Escape || e.text == Key.Tab || e.text == Key.F4) { root.close(); return accept; }
+                reject
+            }
+        }
         Rectangle {
             background: Ui.popup-bg;
             border-radius: 12px;
@@ -307,7 +343,7 @@ export component ComboBox inherits Rectangle {
                     y: i * 29px;
                     width: list.width;
                     height: 29px;
-                    background: i == root.current ? Ui.popup-selected : item.has-hover ? Ui.popup-hover : transparent;
+                    background: i == root.marked ? Ui.popup-selected : item.has-hover ? Ui.popup-hover : transparent;
                     if root.dots: Rectangle {
                         x: Ui.at(parent.width, 11px, self.width);
                         width: 10px;

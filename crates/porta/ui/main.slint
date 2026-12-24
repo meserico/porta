@@ -115,10 +115,8 @@ export component MainWindow inherits Window {
     in-out property <int> shot;
 
     forward-focus: keys;
-    // Dialogs without a text field of their own to focus still need the keyboard, e.g. for Escape.
-    changed overlay => {
-        if (root.overlay != Overlay.none && root.overlay != Overlay.prompt) { keys.focus(); }
-    }
+    // The other dialogs focus one of their own fields; this one still needs the keyboard, e.g. for Escape.
+    changed overlay => { if (root.overlay == Overlay.about) { keys.focus(); } }
 
     if root.frame > 0: Rectangle {
         x: root.frame;

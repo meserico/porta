@@ -73,6 +73,7 @@ export global SettingsData {
 
 export component SettingsDialog inherits Rectangle {
     callback close();
+    init => { language-box.focus(); }
     in property <int> shot;
     changed shot => { if (self.shot == 1) { language-box.open(); } else if (self.shot == 2) { theme-box.open(); } else { language-box.close(); theme-box.close(); } }
     width: 480px;
@@ -209,6 +210,7 @@ component Field inherits VerticalLayout {
 
 export component EditorDialog inherits Rectangle {
     in property <length> limit;
+    init => { protocol-box.focus(); }
     in property <int> shot;
     changed shot => { if (self.shot == 1) { scroller.to-end(); } else if (self.shot == 2) { protocol-box.open(); } else { protocol-box.close(); } }
     width: 640px;
