@@ -89,7 +89,7 @@ fn asset_name(version: &str) -> Option<String> {
     } else if cfg!(windows) {
         Some(format!("Porta-{version}-windows-x64-setup.exe"))
     } else if cfg!(target_os = "linux") {
-        Some(format!("Porta-{version}-linux-{}.AppImage", std::env::consts::ARCH))
+        Some(format!("Porta-{version}-{}.AppImage", std::env::consts::ARCH))
     } else {
         None
     }

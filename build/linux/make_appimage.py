@@ -1,4 +1,4 @@
-"""Builds Porta-<version>-linux-<arch>.AppImage for the architecture of this machine.
+"""Builds Porta-<version>-<arch>.AppImage for the architecture of this machine.
 
 Needs patchelf, desktop-file-utils, appstream and zsync. The image runs on systems whose glibc is
 at least as recent as the one here, so releases are built on the oldest supported Ubuntu.
@@ -119,8 +119,8 @@ def build(version: str) -> list[Path]:
 
     # Update information for AppImage tools; appimagetool also writes the .zsync file they read.
     owner, name = REPOSITORY.split("/")
-    update = f"gh-releases-zsync|{owner}|{name}|latest|Porta-*-linux-{arch}.AppImage.zsync"
-    image = DIST / f"Porta-{version}-linux-{arch}.AppImage"
+    update = f"gh-releases-zsync|{owner}|{name}|latest|Porta-*-{arch}.AppImage.zsync"
+    image = DIST / f"Porta-{version}-{arch}.AppImage"
     # --no-appstream: checked above; its own check fails when a link in the metainfo cannot be reached.
     run([fetch_tool(arch), "--no-appstream", "-u", update, app, image], cwd=DIST, env={"ARCH": arch, "APPIMAGE_EXTRACT_AND_RUN": "1"})
     zsync = image.with_name(image.name + ".zsync")
