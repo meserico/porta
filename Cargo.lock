@@ -4990,7 +4990,7 @@ dependencies = [
 
 [[package]]
 name = "porta"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "ash",
  "chrono",
@@ -5011,7 +5011,7 @@ dependencies = [
 
 [[package]]
 name = "porta-core"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-stream",
