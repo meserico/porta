@@ -6,7 +6,7 @@
 
 Porta is a file browser for servers and cloud storage. It runs on Windows, macOS and Linux.
 
-![Porta](assets/screenshots/main.png)
+![Porta](docs/assets/screenshot-light.png)
 
 It connects to:
 
@@ -54,3 +54,5 @@ Each script explains its options and requirements in its first lines.
 ## License
 
 [GPL-3.0](LICENSE). The Inter font is under the [SIL Open Font License](crates/porta/assets/fonts/OFL.txt).
+
+Porta is developed with the help of [Claude](https://claude.com/claude-code).
