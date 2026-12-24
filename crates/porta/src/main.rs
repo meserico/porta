@@ -33,7 +33,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn select_backend() -> Result<(), slint::PlatformError> {
     let mut selector = slint::BackendSelector::new().backend_name("winit".into());
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        selector = selector.renderer_name("skia".into());
+        #[cfg(not(target_os = "linux"))]
+        let renderer = "skia";
+        #[cfg(target_os = "linux")]
+        let renderer = renderer();
+        selector = selector.renderer_name(renderer.into());
     }
     #[cfg(target_os = "linux")]
     if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
@@ -56,4 +60,31 @@ fn select_backend() -> Result<(), slint::PlatformError> {
         selector = selector.with_winit_window_attributes_hook(|a| a.with_undecorated_shadow(true));
     }
     selector.select()
+}
+
+/// Skia prefers Vulkan, even one that only emulates a graphics card; with that of Ubuntu 22.04 the
+/// window stays black. Porta uses Vulkan only on a real card.
+#[cfg(target_os = "linux")]
+fn renderer() -> &'static str {
+    let card = std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")));
+    match card {
+        false => "skia-software",
+        true if has_vulkan_card().unwrap_or(false) => "skia",
+        true => "skia-opengl",
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn has_vulkan_card() -> Result<bool, Box<dyn std::error::Error>> {
+    use ash::vk;
+    // SAFETY: plain calls into the Vulkan loader; the instance is destroyed after its last use.
+    unsafe {
+        let entry = ash::Entry::load()?;
+        let instance = entry.create_instance(&vk::InstanceCreateInfo::default(), None)?;
+        let found = instance
+            .enumerate_physical_devices()
+            .map(|all| all.into_iter().any(|d| instance.get_physical_device_properties(d).device_type != vk::PhysicalDeviceType::CPU));
+        instance.destroy_instance(None);
+        Ok(found?)
+    }
 }
