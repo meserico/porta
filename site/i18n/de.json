@@ -27,7 +27,7 @@
   "enc_fact1": "Dateien werden mit AES-256-GCM verschlüsselt. Jede hat ihren eigenen Schlüssel, abgeleitet aus deiner Passphrase. Manipulationen werden beim Herunterladen erkannt.",
   "enc_fact2": "Dateinamen bleiben lesbar, damit du dich weiterhin zurechtfindest.",
   "enc_fact3": "Eine verlorene Passphrase kann niemand zurücksetzen. Ohne sie lassen sich die Dateien nicht wiederherstellen.",
-  "move_title": "Ordner ablegen. Weitermachen.",
+  "move_title": "Dateien übertragen und dabei weiterarbeiten",
   "move_text": "Übertragungen laufen parallel in einem eigenen Bereich, während du weiterarbeitest.",
   "move1_t": "Vom Desktop hereinziehen",
   "move1": "Lege Dateien und ganze Ordner im Fenster ab, um sie an Ort und Stelle hochzuladen.",

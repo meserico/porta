@@ -27,7 +27,7 @@
   "enc_fact1": "Los archivos se cifran con AES-256-GCM. Cada uno tiene su propia clave, derivada de tu contraseña. Cualquier manipulación se detecta al descargarlo.",
   "enc_fact2": "Los nombres de los archivos siguen siendo legibles, para que puedas orientarte.",
   "enc_fact3": "Nadie puede restablecer una contraseña perdida. Sin ella, los archivos no se pueden recuperar.",
-  "move_title": "Suelta una carpeta. Sigue a lo tuyo.",
+  "move_title": "Transfiere archivos mientras sigues con lo tuyo",
   "move_text": "Las transferencias avanzan en paralelo en su propio panel mientras sigues navegando.",
   "move1_t": "Arrastra desde el escritorio",
   "move1": "Suelta archivos y carpetas enteras en la ventana para subirlos allí donde estés.",

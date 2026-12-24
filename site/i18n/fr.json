@@ -27,7 +27,7 @@
   "enc_fact1": "Les fichiers sont chiffrés avec AES-256-GCM. Chacun a sa propre clé, dérivée de votre phrase secrète. Toute altération est détectée au téléchargement.",
   "enc_fact2": "Les noms de fichiers restent lisibles, pour que vous puissiez vous y retrouver.",
   "enc_fact3": "Personne ne peut réinitialiser une phrase secrète perdue. Sans elle, les fichiers sont irrécupérables.",
-  "move_title": "Déposez un dossier. Continuez.",
+  "move_title": "Transférez vos fichiers sans vous interrompre",
   "move_text": "Les transferts avancent en parallèle dans leur propre panneau pendant que vous continuez à naviguer.",
   "move1_t": "Glissez depuis le bureau",
   "move1": "Déposez des fichiers et des dossiers entiers dans la fenêtre pour les envoyer là où vous êtes.",
