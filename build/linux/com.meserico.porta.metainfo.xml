@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>com.meserico.porta</id>
   <name>Porta</name>
-  <summary>Your door to every cloud</summary>
+  <summary>Browse files on servers, object storage and cloud drives</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <description>
@@ -11,7 +11,7 @@
     with optional client-side AES-256-GCM encryption.</p>
   </description>
   <developer id="com.meserico">
-    <name>Porta</name>
+    <name>meserico</name>
   </developer>
   <screenshots>
     <screenshot type="default">
@@ -19,7 +19,9 @@
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">com.meserico.porta.desktop</launchable>
-  <url type="homepage">https://github.com/meserico/porta</url>
+  <url type="homepage">https://meserico.github.io/porta/</url>
+  <url type="bugtracker">https://github.com/meserico/porta/issues</url>
+  <url type="vcs-browser">https://github.com/meserico/porta</url>
   <content_rating type="oars-1.1" />
   <releases>
     <release version="@VERSION@" date="@DATE@" />
